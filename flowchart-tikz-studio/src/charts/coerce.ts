@@ -82,6 +82,7 @@ export function coerceChart(raw: any): ChartSpec | null {
     ? raw.values.slice(0, 12).map((v: any) => ({
         field: field(v?.field),
         agg: oneOf<Aggregation>(v?.agg, AGGREGATIONS.map((a) => a.id), 'sum'),
+        ...(typeof v?.label === 'string' && v.label.trim() ? { label: v.label.slice(0, 200) } : {}),
       }))
     : [];
   const filters: ChartFilter[] = Array.isArray(raw.filters)

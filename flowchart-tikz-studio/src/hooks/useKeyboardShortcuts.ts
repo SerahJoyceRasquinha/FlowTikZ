@@ -36,6 +36,10 @@ export const SHORTCUTS: ShortcutRow[] = [
   { group: 'Tools', keys: 'V', description: 'Select tool' },
   { group: 'Tools', keys: 'H', description: 'Pan tool' },
   { group: 'Tools', keys: 'C', description: 'Connect tool' },
+  { group: 'Tools', keys: 'P', description: 'Pen: draw freehand (smooth vector curves, exact in TikZ)' },
+  { group: 'Tools', keys: 'M', description: 'Highlighter (marker)' },
+  { group: 'Tools', keys: 'E', description: 'Eraser: drag over freehand strokes to remove them' },
+  { group: 'Tools', keys: 'Shift + drag', description: 'With the pen or highlighter: a straight line' },
   { group: 'Canvas & view', keys: 'Space + drag', description: 'Pan the canvas with any tool (also Alt + drag, or the middle mouse button)' },
   { group: 'Canvas & view', keys: '+ / -', description: 'Zoom the drawing in / out (canvas focused)' },
   { group: 'Canvas & view', keys: 'Shift + 0', description: 'Drawing zoom back to 100%' },
@@ -53,11 +57,14 @@ export const SHORTCUTS: ShortcutRow[] = [
   { group: 'Browser', keys: 'Ctrl/Cmd + 0', description: 'Reset the page zoom' },
 ];
 
-/** Tool letters. The only single-letter shortcuts in the application. */
-const TOOL_KEYS: Record<string, 'select' | 'pan' | 'connect'> = {
+/** Tool letters (select, pan, connect, pen, marker, eraser). The only single-letter shortcuts in the application. */
+const TOOL_KEYS: Record<string, 'select' | 'pan' | 'connect' | 'pen' | 'highlighter' | 'eraser'> = {
   v: 'select',
   h: 'pan',
   c: 'connect',
+  p: 'pen',
+  m: 'highlighter',
+  e: 'eraser',
 };
 
 export const ZOOM_STEP = 1.2;

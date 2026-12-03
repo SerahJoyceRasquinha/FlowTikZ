@@ -84,6 +84,21 @@ function opacityOption(name: string, value: number): string[] {
   return v >= 1 ? [] : [`${name}=${fmt(v)}`];
 }
 
+/**
+ * Pen only, for freehand strokes: colour, width, dashes and opacity, and
+ * nothing that would register or apply a fill.
+ */
+export function strokeOptions(style: ShapeStyle, colors: ColorRegistry, ctx: UnitContext): string[] {
+  if (style.strokeStyle === 'none' || style.strokeWidth <= 0) return ['draw=none'];
+  return [
+    `draw=${colors.use(style.stroke)}`,
+    `line width=${fmt(toPt(style.strokeWidth, ctx))}pt`,
+    ...dashOption(style.strokeStyle, style.strokeWidth, ctx).filter((o) => o !== 'line cap=round'),
+    ...opacityOption('draw opacity', style.strokeOpacity),
+    ...opacityOption('opacity', style.opacity),
+  ];
+}
+
 /* ------------------------------------------------------------ shape fill */
 
 export interface StyleBuildResult {

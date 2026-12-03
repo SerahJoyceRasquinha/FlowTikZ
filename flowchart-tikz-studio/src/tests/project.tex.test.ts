@@ -224,6 +224,17 @@ describe('the document as blocks', () => {
   });
 });
 
+describe('numbering set with \\setcounter (converted documents)', () => {
+  it('continues from the number a counter was set to', () => {
+    const main = '\\documentclass{article}\\begin{document}\n\\section{One}\n\ntext\n\n\\setcounter{section}{6}\\setcounter{subsection}{3}\\subsection{Short-Term Re-Identification}\n\ntext\n\n\\subsection{Next}\n\\end{document}';
+    const d = parseDocument('main.tex', filesOf({ 'main.tex': main }));
+    const n = numberDocument(d, pageGeometry(d, main));
+    const titles = new Map(d.blocks.filter((b) => b.kind === 'heading').map((b) => [b.title, n.headings.get(b.key)]));
+    expect(titles.get('Short-Term Re-Identification')).toBe('6.4');
+    expect(titles.get('Next')).toBe('6.5');
+  });
+});
+
 describe('page geometry', () => {
   const geo = (main: string, extra: Record<string, string> = {}) => {
     const f = filesOf({ 'main.tex': main, ...extra });

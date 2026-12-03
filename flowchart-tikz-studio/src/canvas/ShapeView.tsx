@@ -91,6 +91,7 @@ export const ShapeView = memo(function ShapeView({
       </g>
     );
   }
+  if (node.kind === 'ink') return <InkView node={node} selected={selected} hidden={hidden} hovered={hovered} />;
   const typeset = node.science?.type === 'math' || node.science?.type === 'chem' || node.science?.type === 'molecule';
   if (typeset) {
     const st = node.style;
@@ -300,3 +301,40 @@ export const ShapeView = memo(function ShapeView({
     </g>
   );
 });
+
+/**
+ * A freehand stroke: one open path with round caps and joins, never filled.
+ * The hit target is a fat invisible copy of the same line, so the stroke is
+ * picked where it is drawn and not across its empty bounding box.
+ */
+function InkView({ node, selected, hidden, hovered }: Props) {
+  const s = node.style;
+  const d = segsToSvgPath(nodeOutline(node));
+  const visible = s.strokeStyle !== 'none' && s.strokeWidth > 0;
+  const dash = dashArraySvg(s.strokeStyle, s.strokeWidth);
+  return (
+    <g
+      transform={`translate(${node.x} ${node.y}) rotate(${node.rotation} ${node.w / 2} ${node.h / 2})`}
+      opacity={hidden ? 0 : s.opacity}
+      data-object-id={node.id}
+      data-kind="ink"
+    >
+      {!hidden && (
+        <path data-ui="1" data-hit="shape" d={d} fill="none" stroke="transparent" strokeWidth={Math.max(10, s.strokeWidth + 8)} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" />
+      )}
+      {(hovered || selected) && !hidden && (
+        <path data-ui="1" d={d} fill="none" stroke="var(--select)" strokeOpacity={selected ? 0.45 : 0.7} strokeWidth={s.strokeWidth + 5} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+      )}
+      <path
+        d={d}
+        fill="none"
+        stroke={visible ? s.stroke : 'none'}
+        strokeWidth={visible ? s.strokeWidth : 0}
+        strokeOpacity={s.strokeOpacity}
+        strokeDasharray={dash.dasharray}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
+}

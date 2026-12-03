@@ -4,7 +4,7 @@ import { isClosed, Seg } from '../model/path';
 import { latexId } from '../model/ids';
 import { escapeComment, escapeNodeText } from './escape';
 import { ColorRegistry } from './colors';
-import { LibraryRegistry, shapeOptions, textOptions } from './styles';
+import { LibraryRegistry, shapeOptions, strokeOptions, textOptions } from './styles';
 import { UnitContext, coord, fmt, cm } from './units';
 import { emitExtraPaths } from './science';
 
@@ -234,6 +234,19 @@ export function emitNode(
     warnings.push(
       `${n.id}: characters ${escaped.risky.join(' ')} may need a Unicode-aware engine (XeLaTeX/LuaLaTeX) or extra packages.`,
     );
+  }
+
+  /* ------------------------------------------------- freehand strokes */
+  if (n.kind === 'ink') {
+    // The very curves the canvas draws: open, round caps and joins, no fill.
+    const opts = ['fcpath', ...strokeOptions(n.style, colors, ctx), 'line cap=round', 'line join=round'];
+    const ind = angle ? '  ' : '';
+    if (angle) lines.push(`\\begin{scope}[rotate around={${fmt(angle)}:${coord(centre, ctx)}}]`);
+    lines.push(...emitStatement('\\draw', opts, '', ind));
+    lines.push(...segsToTikz(toWorld(nodeOutline(n), n), ctx, `${ind}  `).map((l, i, arr) => (i === arr.length - 1 ? `${l};` : l)));
+    lines.push(`${ind}\\coordinate (${id}) at ${coord(centre, ctx)};`);
+    if (angle) lines.push('\\end{scope}');
+    return { lines, warnings };
   }
 
   const style = shapeOptions(n.style, colors, libs, ctx);

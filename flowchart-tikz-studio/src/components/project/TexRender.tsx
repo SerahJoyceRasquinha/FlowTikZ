@@ -209,16 +209,22 @@ const SILENT: Record<string, number> = {
   indent: 0, centering: 0, raggedright: 0, raggedleft: 0, protect: 0, relax: 0, phantomsection: 0, addcontentsline: 3,
   setlength: 2, addtolength: 2, setcounter: 2, addtocounter: 2, stepcounter: 1, refstepcounter: 1, pagestyle: 1,
   thispagestyle: 1, markboth: 2, markright: 1, bigskip: 0, medskip: 0, smallskip: 0, vfill: 0, hfill: 0, null: 0,
-  newpage: 0, clearpage: 0, pagebreak: 0, nopagebreak: 0, linebreak: 0, allowbreak: 0, sloppy: 0, fussy: 0,
+  newpage: 0, clearpage: 0, vadjust: 1, enlargethispage: 1, pagebreak: 0, nopagebreak: 0, linebreak: 0, allowbreak: 0, sloppy: 0, fussy: 0,
   graphicspath: 1, captionsetup: 1, hypersetup: 1, newcommand: 2, renewcommand: 2, providecommand: 2, def: 0,
   DeclareMathOperator: 2, newtheorem: 2, theoremstyle: 1, bibliographystyle: 1, maketitle: 0, item: 0,
   rule: 2, strut: 0, FloatBarrier: 0, balance: 0, IEEEpeerreviewmaketitle: 0, onecolumn: 0, twocolumn: 0, selectlanguage: 1,
   usetikzlibrary: 1, tikzset: 1, definecolor: 3, color: 1, normalfont: 0, frenchspacing: 0, ignorespaces: 0, xspace: 0,
 };
 
+/*
+ * Sizes are relative to the document's base font (--tx-fs, set on the page),
+ * never to the parent element: `\\LARGE\\textcolor{..}{\\textbf{..}}` wraps the
+ * text several times, and em units would multiply the size at every level.
+ */
+const rel = (k: number) => `calc(var(--tx-fs, 1em) * ${k})`;
 const SIZE_SWITCH: Record<string, string> = {
-  tiny: '0.5em', scriptsize: '0.7em', footnotesize: '0.8em', small: '0.9em', normalsize: '1em', large: '1.2em',
-  Large: '1.44em', LARGE: '1.73em', huge: '2.07em', Huge: '2.49em',
+  tiny: rel(0.5), scriptsize: rel(0.7), footnotesize: rel(0.8), small: rel(0.9), normalsize: rel(1), large: rel(1.2),
+  Large: rel(1.44), LARGE: rel(1.73), huge: rel(2.07), Huge: rel(2.49),
 };
 
 interface FontState {
@@ -228,10 +234,11 @@ interface FontState {
   sc?: boolean;
   sf?: boolean;
   size?: string;
+  color?: string;
 }
 
 function styled(state: FontState, nodes: ReactNode[]): ReactNode[] {
-  if (!state.b && !state.i && !state.tt && !state.sc && !state.sf && !state.size) return nodes;
+  if (!state.b && !state.i && !state.tt && !state.sc && !state.sf && !state.size && !state.color) return nodes;
   const style: React.CSSProperties = {};
   if (state.b) style.fontWeight = 700;
   if (state.i) style.fontStyle = 'italic';
@@ -239,6 +246,7 @@ function styled(state: FontState, nodes: ReactNode[]): ReactNode[] {
   if (state.sc) style.fontVariant = 'small-caps';
   if (state.sf) style.fontFamily = 'var(--tx-sans)';
   if (state.size) style.fontSize = state.size;
+  if (state.color) style.color = state.color;
   return [
     <span key={k()} style={style}>
       {nodes}
@@ -283,7 +291,8 @@ export function inline(src: string, ctx: RenderCtx, state: FontState = {}): Reac
         const j = src.indexOf(close, i + 2);
         const e = j < 0 ? n : j;
         flush();
-        out.push(<TexMath key={k()} tex={src.slice(i + 2, e)} display={next === '['} />);
+        const body = src.slice(i + 2, e);
+        out.push(/\\includegraphics/.test(body) ? pictureDisplay(body, ctx, next === '[') : <TexMath key={k()} tex={body} display={next === '['} />);
         i = e + 2;
         continue;
       }
@@ -418,9 +427,11 @@ interface CmdResult {
 function args(src: string, at: number, count: number): { list: string[]; end: number; opt?: string } {
   let j = at;
   let opt: string | undefined;
-  const o = readOptional(src, j);
-  if (o) {
-    opt = o.content;
+  // Up to two optional arguments (\makebox[0pt][l]{...}); the first is the one reported.
+  for (let n = 0; n < 2; n++) {
+    const o = readOptional(src, j);
+    if (!o) break;
+    if (n === 0) opt = o.content;
     j = o.end;
   }
   const list: string[] = [];
@@ -460,6 +471,11 @@ function command(name: string, src: string, at: number, ctx: RenderCtx, state: F
     case 'underline':
     case 'uline':
       return one((s) => [wrap('u', inline(s, ctx, state))]);
+    case 'fdstrike':
+    case 'sout':
+      return one((s) => [wrap('s', inline(s, ctx, state))]);
+    case 'uuline':
+      return one((s) => [wrap('u', inline(s, ctx, state))]);
     case 'textsc':
       return one((s) => [wrap('span', inline(s, ctx, state), { style: { fontVariant: 'small-caps' } })]);
     case 'textsf':
@@ -474,6 +490,20 @@ function command(name: string, src: string, at: number, ctx: RenderCtx, state: F
     case 'makebox':
     case 'NoCaseChange':
       return one((s) => inline(s, ctx, state));
+    case 'raisebox': {
+      // \raisebox{lift}[height][depth]{content}: formula pictures sit on the baseline this way.
+      const d = readGroup(src, at);
+      if (!d) return null;
+      let j = d.end;
+      for (let n = 0; n < 2; n++) {
+        const o = readOptional(src, j);
+        if (o) j = o.end;
+      }
+      const c = readGroup(src, j);
+      if (!c) return null;
+      const lift = toPoints(d.content.trim(), ctx.fontPt) ?? 0;
+      return { end: c.end, nodes: [wrap('span', inline(c.content, ctx, state), { style: { display: 'inline-block', verticalAlign: `${lift * ctx.px}px` } })] };
+    }
     case 'fbox':
     case 'framebox':
       return one((s) => [wrap('span', inline(s, ctx, state), { className: 'tx-fbox' })]);
@@ -483,11 +513,13 @@ function command(name: string, src: string, at: number, ctx: RenderCtx, state: F
       return one((s) => [wrap('sub', inline(s, ctx, state))]);
     case 'textcolor': {
       const a = args(src, at, 2);
-      return { end: a.end, nodes: [wrap('span', inline(a.list[1] ?? '', ctx, state), { style: { color: cssColor(a.list[0] ?? '') } })] };
+      const spec = a.opt ? `[${a.opt}]{${a.list[0] ?? ''}}` : a.list[0] ?? '';
+      return { end: a.end, nodes: [wrap('span', inline(a.list[1] ?? '', ctx, state), { style: { color: cssColor(spec) } })] };
     }
     case 'colorbox': {
       const a = args(src, at, 2);
-      return { end: a.end, nodes: [wrap('span', inline(a.list[1] ?? '', ctx, state), { style: { background: cssColor(a.list[0] ?? '') } })] };
+      const spec = a.opt ? `[${a.opt}]{${a.list[0] ?? ''}}` : a.list[0] ?? '';
+      return { end: a.end, nodes: [wrap('span', inline(a.list[1] ?? '', ctx, state), { style: { background: cssColor(spec) } })] };
     }
     case 'footnote':
     case 'footnotetext': {
@@ -595,6 +627,17 @@ function command(name: string, src: string, at: number, ctx: RenderCtx, state: F
       return { end: readGroup(src, at)?.end ?? at, nodes: [] };
     case 'par':
       return { end: at, nodes: [<span key={k()} className="tx-parbreak" />] };
+    case 'hfill':
+    case 'hfil': {
+      // The rest of the line goes to the right margin (dates and places in a CV).
+      const masked = maskTex(src);
+      let stop = src.length;
+      for (const mark of ['\\\\', '\\par', '\\newline', '\n\n']) {
+        const i = masked.indexOf(mark, at);
+        if (i >= 0 && i < stop) stop = i;
+      }
+      return { end: stop, nodes: [<span key={k()} className="tx-hfill">{inline(src.slice(at, stop), ctx, state)}</span>] };
+    }
     case 'newline':
       return { end: at, nodes: [<br key={k()} />] };
     case 'bfseries':
@@ -618,7 +661,42 @@ function command(name: string, src: string, at: number, ctx: RenderCtx, state: F
     case 'rmfamily':
     case 'upshape':
     case 'mdseries':
+    case 'selectfont':
+    case 'RaggedRight':
+    case 'raggedright':
       return { end: at, nodes: [] };
+    case 'leftskip':
+    case 'rightskip':
+    case 'parindent':
+    case 'tabcolsep': {
+      // A length set by assignment (\leftskip=6pt): nothing to show.
+      const m = /^\s*=?\s*-?[\d.]+\s*(pt|bp|em|ex|mm|cm|in)?/.exec(src.slice(at));
+      return { end: at + (m ? m[0].length : 0), nodes: [] };
+    }
+    case 'minrow': {
+      // A table cell at least so tall (converted Word rows of fixed height): its content.
+      const a = args(src, at, 2);
+      return { end: a.end, nodes: inline(a.list[1] ?? '', ctx, state) };
+    }
+    case 'fontsize': {
+      // \fontsize{size}{skip}\selectfont: the size in points, relative to a 10 pt body.
+      const a = args(src, at, 2);
+      const pt = parseFloat(a.list[0] ?? '');
+      return { end: a.end, nodes: [], rest: Number.isFinite(pt) && pt > 0 ? { size: `calc(var(--tx-pt, 0.1em) * ${Math.round(pt * 100) / 100})` } : {} };
+    }
+    case 'color': {
+      const o = readOptional(src, at);
+      const g = readGroup(src, o ? o.end : at);
+      if (!g) return { end: at, nodes: [] };
+      const spec = o ? `[${o.content}]{${g.content}}` : g.content;
+      return { end: g.end, nodes: [], rest: { color: cssColor(spec) } };
+    }
+    case 'rule': {
+      const o = readOptional(src, at);
+      const a = args(src, o ? o.end : at, 2);
+      const h = /([\d.]+)\s*pt/.exec(a.list[1] ?? '')?.[1];
+      return { end: a.end, nodes: [<span key={k()} className="tx-rule" style={{ display: 'block', borderTop: `${h ? Math.max(0.5, Number(h)) : 0.4}px solid currentColor`, margin: '2px 0' }} />] };
+    }
     default:
       break;
   }
@@ -646,7 +724,18 @@ const NAMED: Record<string, string> = {
   lime: '#8c0', pink: '#f9b', darkgray: '#404040', lightgray: '#c0c0c0',
 };
 function cssColor(c: string): string {
-  const s = c.trim();
+  let s = c.trim();
+  // [HTML]{RRGGBB}, [rgb]{r,g,b}, [RGB]{r,g,b}, or a bare six-digit hex value.
+  const model = /^\[(\w+)\]\{([^}]*)\}$/.exec(s);
+  if (model) {
+    const [, m, v] = model;
+    if (/^html$/i.test(m) && /^[0-9a-f]{6}$/i.test(v.trim())) return `#${v.trim()}`;
+    const n = v.split(',').map((x) => Number(x.trim()));
+    if (n.length === 3 && n.every(Number.isFinite)) return m === 'RGB' ? `rgb(${n.join(',')})` : `rgb(${n.map((x) => Math.round(x * 255)).join(',')})`;
+    if (m === 'gray' && n.length === 1) return `rgb(${Array(3).fill(Math.round(n[0] * 255)).join(',')})`;
+    s = v.trim();
+  }
+  if (/^[0-9A-Fa-f]{6}$/.test(s)) return `#${s}`;
   const mix = /^(\w+)!(\d+)(?:!(\w+))?$/.exec(s);
   if (mix) return NAMED[mix[1]] ?? mix[1];
   return NAMED[s] ?? (/^[a-zA-Z]+$/.test(s) ? s : 'inherit');
@@ -811,10 +900,30 @@ export function flow(src: string, ctx: RenderCtx): ReactNode[] {
   ));
 }
 
+/** A display whose content is a picture (\\raisebox{..}{\\includegraphics..}), numbered by its \\tag. */
+function pictureDisplay(body: string, ctx: RenderCtx, display: boolean): ReactNode {
+  const tag = /\\tag\*?\s*\{([^{}]*)\}/.exec(body)?.[1];
+  const rest = body.replace(/\\tag\*?\s*\{[^{}]*\}/g, '').replace(/\\(?:label|nonumber|notag)\b(\s*\{[^}]*\})?/g, '').trim();
+  if (!display) return <span key={k()}>{inline(rest, ctx)}</span>;
+  return (
+    <div key={k()} className="tx-display">
+      <span className="tx-display-body">{inline(rest, ctx)}</span>
+      {tag !== undefined && <span className="tx-eqno">({tag})</span>}
+    </div>
+  );
+}
+
 const MATH_ENV = /^(equation|align|gather|multline|flalign|eqnarray|displaymath|alignat|math)\*?$/;
 
 export function environment(env: string, inner: string, ctx: RenderCtx): ReactNode {
   if (MATH_ENV.test(env)) {
+    // A formula placed as a picture of the original (converted documents), with its own number.
+    if (/\\includegraphics/.test(inner)) return pictureDisplay(inner, ctx, env !== 'math');
+    const tag = /\\tag\*?\s*\{([^{}]*)\}/.exec(inner)?.[1];
+    if (tag !== undefined) {
+      const { tex } = mathEnvToTex(env, inner);
+      return <TexMath key={k()} tex={tex} display={env !== 'math'} number={tag} />;
+    }
     const { tex, numbered } = mathEnvToTex(env, inner);
     return <TexMath key={k()} tex={tex} display={env !== 'math'} number={numbered ? ctx.eqNumbers.shift() : undefined} />;
   }
@@ -892,6 +1001,39 @@ export function environment(env: string, inner: string, ctx: RenderCtx): ReactNo
           {content}
         </figure>
       );
+    }
+    case 'picture': {
+      // \begin{picture}(w,h) ... \put(x,y){...}: each piece at its place, in points (\unitlength = 1pt).
+      let rest = inner.replace(/^\s*\([^)]*\)(\s*\([^)]*\))?/, '');
+      const puts: { x: number; y: number; body: string }[] = [];
+      const re = /\\put\s*\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)\s*/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(rest))) {
+        const g = readGroup(rest, m.index + m[0].length);
+        if (!g) break;
+        puts.push({ x: Number(m[1]), y: Number(m[2]), body: g.content });
+        re.lastIndex = g.end;
+      }
+      rest = '';
+      const depth = Math.max(0, ...puts.map((q) => -q.y));
+      return (
+        <div key={k()} className="tx-picture" style={{ position: 'relative', height: depth * ctx.px, width: '100%' }}>
+          {puts.map((q) => (
+            <span key={k()} style={{ position: 'absolute', left: q.x * ctx.px, bottom: (q.y + depth) * ctx.px, whiteSpace: 'nowrap', lineHeight: 1 }}>
+              {inline(q.body, ctx)}
+            </span>
+          ))}
+        </div>
+      );
+    }
+    case 'adjustwidth':
+    case 'adjustwidth*': {
+      // \begin{adjustwidth}{left}{right}: the text set in by those margins.
+      const l = readGroup(inner, 0);
+      const r = l ? readGroup(inner, l.end) : null;
+      const rest = r ? inner.slice(r.end) : inner;
+      const px = (g: { content: string } | null) => (g ? (toPoints(g.content.trim(), ctx.fontPt) ?? 0) * ctx.px : 0);
+      return <div style={{ marginLeft: px(l), marginRight: px(r) }}>{flow(rest, ctx)}</div>;
     }
     case 'center':
       return <div className="tx-center">{flow(inner, ctx)}</div>;
@@ -1003,6 +1145,19 @@ export function environment(env: string, inner: string, ctx: RenderCtx): ReactNo
   }
 }
 
+/** Macros the preview draws itself, better than their low-level definitions would. */
+const NATIVE = ['fdstrike'];
+const nativeless = new WeakMap<Map<string, Macro>, Map<string, Macro>>();
+
 export function expand(src: string, ctx: RenderCtx): string {
-  return expandMacros(src, ctx.macros);
+  let defs = ctx.macros;
+  if (NATIVE.some((n) => defs.has(n))) {
+    let m = nativeless.get(defs);
+    if (!m) {
+      m = new Map([...defs].filter(([n]) => !NATIVE.includes(n)));
+      nativeless.set(defs, m);
+    }
+    defs = m;
+  }
+  return expandMacros(src, defs);
 }

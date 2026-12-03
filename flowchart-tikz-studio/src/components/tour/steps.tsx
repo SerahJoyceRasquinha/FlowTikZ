@@ -12,7 +12,7 @@ export interface Hop {
 }
 
 export type Demo = 'place' | 'edit' | 'connect' | 'copy' | 'save';
-export type Illustration = 'welcome' | 'chart' | 'code' | 'inspector' | 'finish' | 'status' | 'templates' | 'science' | 'formula' | 'undo';
+export type Illustration = 'welcome' | 'chart' | 'code' | 'inspector' | 'finish' | 'status' | 'templates' | 'science' | 'formula' | 'undo' | 'ink' | 'convert';
 
 export interface TourStep {
   id: string;
@@ -117,6 +117,32 @@ export const TOUR_STEPS: TourStep[] = [
       { selector: '[data-tour="tools"] .btn:nth-child(2)', label: 'Pan (H)', desc: 'Drag to slide the whole canvas around.' },
       { selector: '[data-tour="tools"] .btn:nth-child(3)', label: 'Connect (C)', desc: 'Drag between two shapes to draw an arrow.' },
       { selector: '[data-tour="tools"] .btn:nth-child(4)', label: 'Text', desc: 'Add a free text label anywhere.' },
+    ],
+  },
+  {
+    id: 'ink',
+    target: '[data-tour="ink"]',
+    side: ['bottom'],
+    illus: 'ink',
+    title: 'Draw by hand',
+    body: (
+      <>
+        <p>
+          Sketch freely with the <b>pen</b>, mark things with the see-through <b>highlighter</b>, and wipe strokes away with
+          the <b>eraser</b>. A bar of pen settings appears at the bottom of the canvas: colour, width, opacity and how much
+          the line is smoothed.
+        </p>
+        <p>
+          Every stroke becomes a few <b>smooth vector curves</b>, not pixels. The LaTeX draws <b>exactly the same curves</b>{' '}
+          with TikZ, so the drawing stays sharp at any zoom and in the PDF. Hold <kbd>Shift</kbd> for a straight line.
+        </p>
+        <p className="tip">It works on the canvas and inside a LaTeX document: click a spot in the document, press Draw here, then pick the pen.</p>
+      </>
+    ),
+    hops: [
+      { selector: '[data-tour="ink"] [data-action="pen"]', label: 'Pen (P)', desc: 'Draw freehand. Shift + drag: a straight line.' },
+      { selector: '[data-tour="ink"] [data-action="highlighter"]', label: 'Highlighter (M)', desc: 'A wide, see-through marker.' },
+      { selector: '[data-tour="ink"] [data-action="eraser"]', label: 'Eraser (E)', desc: 'Drag over strokes to remove them. Ctrl+Z brings them back.', tone: 'danger' },
     ],
   },
   {
@@ -369,6 +395,8 @@ export const TOUR_STEPS: TourStep[] = [
       { selector: '[data-tour="file"] .menu button:nth-of-type(2)', label: 'Open', desc: 'Re-open a diagram you saved earlier.' },
       { selector: '[data-tour="file"] .menu button:nth-of-type(3)', label: 'Import diagram', desc: 'Turn a picture, SVG or draw.io file into editable shapes.' },
       { selector: '[data-tour="file"] .menu [data-action="open-project"]', label: 'Open LaTeX project (.zip)', desc: 'Bring in a whole Overleaf project and draw straight into it.' },
+      { selector: '[data-tour="file"] .menu [data-action="convert-pdf"]', label: 'PDF → LaTeX project', desc: 'Turn a PDF into an editable LaTeX project.' },
+      { selector: '[data-tour="file"] .menu [data-action="convert-docx"]', label: 'Word → LaTeX project', desc: 'Turn a .docx into an editable LaTeX project.' },
       { selector: '[data-tour="file"] .menu [data-action="clear"]', label: 'Clear canvas', desc: 'Remove everything (red = careful). Undo still works.', tone: 'danger' },
     ],
   },
@@ -398,6 +426,36 @@ export const TOUR_STEPS: TourStep[] = [
         </ol>
       </>
     ),
+  },
+  {
+    id: 'convert',
+    target: '[data-tour="file"]',
+    extra: ['[data-tour="file"] .menu'],
+    menu: 'file',
+    side: ['left', 'bottom'],
+    illus: 'convert',
+    title: 'Turn a PDF or Word file into LaTeX',
+    body: (
+      <>
+        <p>
+          Choose <b>File → PDF → LaTeX project</b> or <b>Word → LaTeX project</b> (or simply drop the file on the app).
+          Everything happens in your browser; nothing is uploaded.
+        </p>
+        <ul className="tour-list">
+          <li><b>Text and styles</b>: headings, bold, italic, colours, sizes, lists, links and tables.</li>
+          <li><b>Formulas</b> are rebuilt as real LaTeX maths: fractions, roots, sums, matrices, scripts.</li>
+          <li><b>Figures</b> (diagrams, charts, photos) are saved as high-resolution images in <b>figures/</b>. Word charts can become editable FlowTikZ figures.</li>
+        </ul>
+        <p className="tip">
+          The result opens as a project: preview it, change the source on the <b>LaTeX</b> tab with <b>Edit</b>, draw into it
+          with <b>Draw here</b>, and <b className="c-green">Download .zip</b> for Overleaf.
+        </p>
+      </>
+    ),
+    hops: [
+      { selector: '[data-tour="file"] .menu [data-action="convert-pdf"]', label: 'PDF → LaTeX project', desc: 'Text, formulas, tables; figures as high-resolution images.' },
+      { selector: '[data-tour="file"] .menu [data-action="convert-docx"]', label: 'Word → LaTeX project', desc: 'Styles, Word equations, tables, pictures and charts.' },
+    ],
   },
   {
     id: 'save',
@@ -478,6 +536,9 @@ export const TOUR_STEPS: TourStep[] = [
           </li>
           <li>
             Or open your whole LaTeX project with <b>File → Open LaTeX project</b> and draw right inside it.
+          </li>
+          <li>
+            Sketch by hand with the <b>pen</b> (<kbd>P</kbd>), or turn a PDF or Word file into a LaTeX project from the <b>File</b> menu.
           </li>
         </ol>
       </>

@@ -198,6 +198,82 @@ const SourceView = memo(function SourceView({ text, path }: { text: string; path
   );
 });
 
+/**
+ * The source of one file as an editable text box. Changes are applied as one
+ * undoable step (Apply, Ctrl+Enter or Ctrl+S); the preview follows at once.
+ */
+function SourceEditor({ path, text, onDone }: { path: string; text: string; onDone: () => void }) {
+  const editFile = useProject((s) => s.editFile);
+  const setStatus = useEditor((s) => s.setStatus);
+  const [draft, setDraft] = useState(text);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    setDraft(text);
+  }, [path, text]);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, [path]);
+  const changed = draft !== text;
+  const apply = (close: boolean) => {
+    if (changed) {
+      editFile(path, draft);
+      setStatus(`Applied your changes to ${path}. The preview is updated; Ctrl+Z (outside the editor) takes them back.`);
+    }
+    if (close) onDone();
+  };
+  return (
+    <>
+      <div className="pj-edit-bar">
+        <span className="note">{changed ? 'Edited — not applied yet' : `Editing ${path}`}</span>
+        <button className="btn tiny primary" onClick={() => apply(false)} disabled={!changed} data-action="apply-source" title="Apply to the document (Ctrl+Enter)">
+          <Icon name="check" size={14} /> Apply
+        </button>
+        <button className="btn tiny" onClick={() => apply(true)} data-action="done-source" title="Apply and go back to the read-only view">
+          Done
+        </button>
+        <button
+          className="btn tiny ghost"
+          onClick={() => {
+            if (changed && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('Discard the changes you have not applied?')) return;
+            setDraft(text);
+            onDone();
+          }}
+          data-action="cancel-source"
+        >
+          Cancel
+        </button>
+      </div>
+      <textarea
+        ref={ref}
+        className="pj-editor"
+        value={draft}
+        spellCheck={false}
+        aria-label={`Edit ${path}`}
+        data-testid="source-editor"
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
+            e.preventDefault();
+            e.stopPropagation();
+            apply(false);
+            return;
+          }
+          if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            const el = e.currentTarget;
+            const a = el.selectionStart;
+            const b = el.selectionEnd;
+            const next = draft.slice(0, a) + '  ' + draft.slice(b);
+            setDraft(next);
+            requestAnimationFrame(() => el.setSelectionRange(a + 2, a + 2));
+          }
+          e.stopPropagation();
+        }}
+      />
+    </>
+  );
+}
+
 export function ProjectPanel() {
   const project = useProject((s) => s.project);
   const version = useProject((s) => s.version);
@@ -210,6 +286,7 @@ export function ProjectPanel() {
   const exporting = useProject((s) => s.exporting);
   const close = useProject((s) => s.close);
   const setStatus = useEditor((s) => s.setStatus);
+  const [editing, setEditing] = useState(false);
   if (!project) return null;
   const file = active ? project.files[active] : project.files[project.mainPath];
   const shownPath = file?.path ?? project.mainPath;
@@ -277,7 +354,7 @@ export function ProjectPanel() {
       {tab === 'source' && (
         <>
           <div className="pj-file-pick">
-            <select value={shownPath} onChange={(e) => setActive(e.target.value)} aria-label="File to show" onKeyDown={(e) => e.stopPropagation()}>
+            <select value={shownPath} onChange={(e) => setActive(e.target.value)} aria-label="File to show" onKeyDown={(e) => e.stopPropagation()} disabled={editing}>
               {texFiles.map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -286,8 +363,17 @@ export function ProjectPanel() {
                 </option>
               ))}
             </select>
+            {!editing && (
+              <button className="btn tiny" onClick={() => setEditing(true)} data-action="edit-source" title={`Edit the LaTeX of ${shownPath} here; the preview updates when you apply`}>
+                <Icon name="edit" size={14} /> Edit
+              </button>
+            )}
           </div>
-          <SourceView text={file?.text ?? ''} path={shownPath} version={version} />
+          {editing ? (
+            <SourceEditor path={shownPath} text={file?.text ?? ''} onDone={() => setEditing(false)} />
+          ) : (
+            <SourceView text={file?.text ?? ''} path={shownPath} version={version} />
+          )}
         </>
       )}
       {tab === 'figure' && frame && (

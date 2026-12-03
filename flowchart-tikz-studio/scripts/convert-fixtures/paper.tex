@@ -1,0 +1,101 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{booktabs}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Energy Efficient Scheduling on Edge Devices}\\[6pt]
+{\large Serah Rasquinha and Vinutha S T}
+\end{center}
+
+\section{Introduction}
+
+Edge devices run inference close to the data. This report studies how a
+\textbf{simple scheduler} can cut energy use while keeping latency low. The
+key idea is \emph{batching small requests} and running them at a lower clock.
+We write the measured power as \texttt{P\_avg} in the logs, and the
+\textcolor{red}{red} values in the tables mark violated deadlines.
+
+The energy of a task follows $E = P \cdot t$, and for a clock frequency $f$ the
+dynamic power grows roughly as $P \propto f^3$.
+
+\subsection{Contributions}
+
+The main contributions are:
+\begin{itemize}
+  \item a batching policy that respects every deadline;
+  \item a frequency model fitted on three boards;
+  \item an open dataset of power traces.
+\end{itemize}
+
+\section{Model}
+
+The total energy over $n$ tasks is
+\begin{equation*}
+E_{\text{total}} = \sum_{i=1}^{n} \frac{C_i}{f_i} P(f_i)
+\end{equation*}
+and the optimal frequency satisfies
+\begin{equation*}
+f^{*} = \sqrt{\frac{\alpha}{2\beta}} + \int_{0}^{T} \lambda(t)\, dt .
+\end{equation*}
+
+The steps of the scheduler are:
+\begin{enumerate}
+  \item collect requests for a window of $w$ milliseconds;
+  \item sort them by deadline;
+  \item pick the lowest frequency that meets all deadlines.
+\end{enumerate}
+
+\section{Results}
+
+Figure~\ref{fig:flow} shows the pipeline and Figure~\ref{fig:bars} the
+energy per board.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=2.6cm, every node/.style={draw, thick, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[fill=blue!15] (a) {Requests};
+  \node[fill=orange!20, right of=a] (b) {Batcher};
+  \node[fill=green!20, right of=b] (c) {DVFS};
+  \node[fill=red!15, right of=c] (d) {Device};
+  \draw[->, thick] (a) -- (b);
+  \draw[->, thick] (b) -- (c);
+  \draw[->, thick] (c) -- (d);
+\end{tikzpicture}
+\caption{The scheduling pipeline.}
+\label{fig:flow}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth]{bars.png}
+\caption{Energy per board.}
+\label{fig:bars}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Board & Energy (J) & Latency (ms) \\
+\midrule
+Jetson Nano & 12.4 & 31 \\
+Raspberry Pi 4 & 9.8 & 47 \\
+Coral Dev & 6.1 & 22 \\
+\bottomrule
+\end{tabular}
+\caption{Measured energy and latency.}
+\end{table}
+
+\section{Conclusion}
+
+Batching with frequency scaling saves about \textbf{38\%} of the energy.
+Future work will look at \textit{thermal limits}.
+
+\end{document}

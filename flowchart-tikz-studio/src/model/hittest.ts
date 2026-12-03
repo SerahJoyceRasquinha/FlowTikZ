@@ -131,6 +131,13 @@ export function nodeHitTest(n: Node, world: Point, tolerance = 0): boolean {
   } catch {
     return inLocalBox(n, local, tolerance);
   }
+  if (n.kind === 'ink') {
+    // A freehand stroke is picked on the line itself, never across its empty box.
+    const rings = flattenOutline(outline);
+    const reach = Math.max(n.style.strokeWidth / 2, 1) + 1 + tolerance;
+    if (rings.length === 0) return false;
+    return distanceToRings(rings, local) <= reach;
+  }
   if (def.noOutline || !isClosed(outline)) {
     // Text labels and open brackets: the declared box is the target.
     return inLocalBox(n, local, tolerance);

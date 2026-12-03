@@ -152,6 +152,43 @@ export function Illustration({ kind }: { kind: Kind }) {
           </span>
         </div>
       );
+    case 'ink':
+      return (
+        <div className="illus illus-ink" aria-hidden="true">
+          <svg viewBox="0 0 150 80">
+            <path className="ik-stroke" d="M10 58 C 30 6, 52 6, 64 40 S 100 76, 118 30" />
+            <path className="ik-hl" d="M14 70 L 130 70" />
+            <circle className="ik-pt" cx="64" cy="40" r="3" />
+            <circle className="ik-pt" cx="118" cy="30" r="3" />
+          </svg>
+          <span className="mini-arrow">→</span>
+          <div className="ik-code">
+            <div><span className="k">\draw</span>[line cap=round]</div>
+            <div>(0.2,0.4) .. controls</div>
+            <div>(0.6,1.5) and (1,1.5) ..</div>
+            <div>(1.3,0.8) …;</div>
+          </div>
+        </div>
+      );
+    case 'convert':
+      return (
+        <div className="illus illus-convert" aria-hidden="true">
+          <div className="cv-doc">
+            <b>PDF</b>
+            <i />
+            <i />
+            <span className="cv-fx">a/b</span>
+            <span className="cv-pic" />
+          </div>
+          <span className="mini-arrow">→</span>
+          <div className="cv-tree">
+            <div>📄 main.tex</div>
+            <div className="cv-in">\frac{'{'}a{'}'}{'{'}b{'}'}</div>
+            <div>📁 figures/</div>
+            <div className="cv-in">figure-01.png</div>
+          </div>
+        </div>
+      );
     case 'finish':
       return (
         <div className="illus illus-finish" aria-hidden="true">

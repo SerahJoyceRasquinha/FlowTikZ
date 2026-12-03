@@ -112,6 +112,53 @@ export function HelpDialog({ onClose, onStartTour }: Props) {
           </ol>
         </section>
 
+        <section className="help-notes help-project" aria-label="PDF and Word to LaTeX">
+          <h3>PDF and Word → LaTeX project</h3>
+          <ol>
+            <li>
+              <b>File → PDF → LaTeX project</b> or <b>Word → LaTeX project</b>, or drop a <code>.pdf</code> or{' '}
+              <code>.docx</code> file anywhere on the app. It is converted in your browser; nothing is uploaded.
+            </li>
+            <li>
+              Text keeps its headings, bold, italic, colours, sizes, lists, links and tables. Formulas are rebuilt as
+              real LaTeX maths (fractions, roots, sums, matrices, cases, aligned rows, scripts); Word equations are
+              translated structure for structure. Every formula from a PDF is then drawn and compared with the page:
+              one that does not match exactly is placed as a 600 dpi picture of the original, with the rebuilt LaTeX
+              beside it as a comment, so a converted document never shows a wrong formula.
+            </li>
+            <li>
+              Diagrams, charts, shapes and photos are saved as high-resolution PNG files in <code>figures/</code>{' '}
+              (choose 150, 300 or 600 dpi for a PDF) and placed where they were. Word charts can become editable
+              FlowTikZ figures instead.
+            </li>
+            <li>
+              The result opens as a LaTeX project: preview it, press <b>Edit</b> on the <b>LaTeX</b> tab to change the
+              source (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> applies), draw into it with <b>Draw here</b>, and{' '}
+              <b>Download .zip</b> for Overleaf. A report lists what was found and anything worth checking.
+            </li>
+          </ol>
+        </section>
+
+        <section className="help-notes help-project" aria-label="Freehand drawing">
+          <h3>Freehand drawing</h3>
+          <ol>
+            <li>
+              <b>Pen</b> (<kbd>P</kbd>), <b>highlighter</b> (<kbd>M</kbd>) and <b>eraser</b> (<kbd>E</kbd>) sit next to
+              the tools. The bar at the bottom of the canvas sets colour, width, opacity and smoothing
+              (<b>Exact</b>, <b>Smooth</b>, <b>Smoother</b>). <kbd>Shift</kbd> + drag draws a straight line.
+            </li>
+            <li>
+              Each stroke is fitted with a few cubic Bézier curves that stay within a fraction of a pixel of your hand,
+              keeping sharp corners. TikZ draws exactly those curves (<code>.. controls .. and ..</code>), so the
+              compiled drawing is the vector you see, sharp at any size, never a picture of it.
+            </li>
+            <li>
+              Strokes are ordinary objects: select, move, resize, rotate, recolour or lock them, and undo works. Inside
+              a LaTeX project, click a spot, press <b>Draw here</b>, then pick the pen.
+            </li>
+          </ol>
+        </section>
+
         <h3 className="help-subhead">Keyboard shortcuts</h3>
         {SHORTCUT_GROUPS.map((group) => (
           <section key={group} className="shortcut-section" aria-label={`${group} shortcuts`}>

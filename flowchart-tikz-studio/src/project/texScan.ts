@@ -299,6 +299,9 @@ export function macros(masked: string, from = 0, to = masked.length): Macro[] {
       }
     }
     const body = readGroup(src, j);
+    // A macro that programs TeX (tests, boxes) cannot be expanded by text replacement: the
+    // preview handles it by name, or shows its last argument.
+    if (body && /\\(if[a-z]*|else|fi|sbox|setbox|savebox|usebox|csname|expandafter)\b/.test(body.content)) continue;
     if (body) out.push({ name, args, optionalDefault, body: body.content });
   }
   const def = /\\def\s*\\([a-zA-Z@]+)((?:#\d)*)\s*\{/g;

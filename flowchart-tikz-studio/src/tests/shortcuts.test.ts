@@ -81,7 +81,8 @@ describe('undo / redo chords', () => {
 describe('shortcut reference', () => {
   it('lists no shape letters: shapes are placed from the palette only', () => {
     const singleLetters = SHORTCUTS.filter((s) => /^[A-Z]$/.test(s.keys)).map((s) => s.keys);
-    expect(singleLetters.sort()).toEqual(['C', 'H', 'V']);
+    // Tool letters only (select, pan, connect, pen, marker, eraser): never a shape.
+    expect(singleLetters.sort()).toEqual(['C', 'E', 'H', 'M', 'P', 'V']);
     expect(SHORTCUTS.some((s) => /A\s*[–-]\s*Z/.test(s.keys))).toBe(false);
   });
 

@@ -297,8 +297,23 @@ const RenderedBlock = memo(function RenderedBlock({
       const num = numbering.headings.get(block.key);
       const lvl = Math.min(6, (block.level ?? 2) + 1);
       const isChapter = block.level === 1;
+      // Headings restyled in the preamble (titlesec) are shown that way.
+      const look = geo.headingLooks?.[block.level ?? 2];
+      const hStyle: React.CSSProperties | undefined = look
+        ? {
+            ...(look.scale ? { fontSize: `calc(var(--tx-fs) * ${look.scale})` } : {}),
+            fontWeight: look.bold ? 700 : 400,
+            ...(look.italic ? { fontStyle: 'italic' } : {}),
+            ...(look.smallCaps ? { fontVariant: 'small-caps' } : {}),
+            ...(look.sans ? { fontFamily: 'var(--tx-sans)' } : {}),
+            ...(look.color ? { color: look.color } : {}),
+            ...(look.rule ? { borderBottom: `${Math.max(1, look.rule.th * px)}px solid ${look.rule.color ?? 'currentColor'}`, paddingBottom: 2 * px } : {}),
+            ...(look.before !== undefined ? { marginTop: look.before * px } : {}),
+            ...(look.after !== undefined ? { marginBottom: look.after * px } : {}),
+          }
+        : undefined;
       body = (
-        <div className={`tx-h tx-h${lvl}${isChapter ? ' tx-chapter' : ''}`} role="heading" aria-level={lvl}>
+        <div className={`tx-h tx-h${lvl}${isChapter ? ' tx-chapter' : ''}`} role="heading" aria-level={lvl} style={hStyle}>
           {isChapter && num && <div className="tx-chapter-label">Chapter {num}</div>}
           {num && !isChapter && (
             <>
@@ -311,7 +326,11 @@ const RenderedBlock = memo(function RenderedBlock({
       break;
     }
     case 'paragraph':
-      body = <div className={`tx-p${afterHeading ? ' tx-noindent' : ''}`}>{inline(src, ctx)}</div>;
+      body = (
+        <div className={`tx-p${afterHeading || geo.noIndent ? ' tx-noindent' : ''}`} style={geo.parskipPt && !afterHeading ? { marginTop: geo.parskipPt * px } : undefined}>
+          {inline(src, ctx)}
+        </div>
+      );
       break;
     case 'env': {
       const masked = maskTex(src);
@@ -583,7 +602,10 @@ export function DocumentPreview() {
     width: geo.paperW * px,
     padding: `${Math.min(geo.top, 90) * px}px ${(geo.paperW - geo.left - geo.textWidth) * px}px ${60 * px}px ${geo.left * px}px`,
     fontSize: geo.fontPt * px,
-  };
+    // Base font and one TeX point, for size commands inside the text.
+    ['--tx-fs' as string]: `${geo.fontPt * px}px`,
+    ['--tx-pt' as string]: `${px}px`,
+  } as React.CSSProperties;
 
   return (
     <div className="tx-preview" data-tour="preview">

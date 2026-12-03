@@ -82,6 +82,7 @@ function formatKeyNumber(v: number): string {
 }
 
 export function aggLabel(v: ValueField): string {
+  if (v.label && v.label.trim()) return v.label.trim();
   if (!v.field) return 'Count of records';
   const a = AGGREGATIONS.find((x) => x.id === v.agg)?.short ?? v.agg;
   return `${a} of ${v.field}`;

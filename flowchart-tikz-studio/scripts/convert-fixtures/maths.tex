@@ -1,0 +1,90 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,xcolor,tikz,pgfplots,booktabs}
+\pgfplotsset{compat=1.17}
+\pagestyle{plain}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries Thermoelectric Harvesting from GPU Waste Heat}\\[6pt]
+{\large Serah Rasquinha}
+\end{center}
+
+\section{Background}
+Graphics processors dissipate between \textbf{150 and 450 W} under load. A
+\emph{thermoelectric generator} (TEG) converts a temperature difference
+$\Delta T$ into a voltage $V = S\,\Delta T$, where $S$ is the Seebeck
+coefficient. The \textcolor{blue}{figure of merit} is $ZT = \frac{S^2 \sigma T}{\kappa}$.
+
+\subsection{Efficiency}
+The maximum conversion efficiency is
+\begin{equation}
+\eta_{\max} = \frac{T_h - T_c}{T_h}\cdot\frac{\sqrt{1+ZT}-1}{\sqrt{1+ZT}+\frac{T_c}{T_h}}
+\end{equation}
+and the power into a matched load is
+\begin{equation}
+P = \frac{(S\,\Delta T)^2}{4R} \quad\text{with}\quad R = \sum_{k=1}^{N} r_k .
+\end{equation}
+
+\begin{itemize}
+  \item Cold side: water block at $25^\circ$C.
+  \item Hot side: GPU back plate, up to $85^\circ$C.
+  \item Modules: TEC1-12706, wired in series.
+\end{itemize}
+
+\section{Design}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[every node/.style={draw, thick, minimum width=2.4cm, minimum height=1cm, align=center}]
+  \node[fill=red!20] (g) at (0,0) {GPU\\die};
+  \node[fill=orange!25] (t) at (3.5,0) {TEG\\array};
+  \node[fill=blue!15] (w) at (7,0) {Water\\block};
+  \node[fill=green!20] (b) at (3.5,-2.2) {Boost\\converter};
+  \draw[->, very thick, red] (g) -- node[above, draw=none]{heat} (t);
+  \draw[->, very thick, blue] (t) -- (w);
+  \draw[->, thick] (t) -- node[right, draw=none]{$V_{out}$} (b);
+  \draw[dashed] (-1.6,1) rectangle (8.6,-3);
+\end{tikzpicture}
+\caption{Heat path and electrical path of the harvester.}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=10cm,height=5.5cm,xlabel={$\Delta T$ (K)},ylabel={Power (mW)},grid=major,legend pos=north west]
+\addplot[blue,mark=*,thick] coordinates {(10,12) (20,46) (30,101) (40,178) (50,276)};
+\addplot[red,mark=square*,thick] coordinates {(10,8) (20,31) (30,70) (40,124) (50,193)};
+\legend{4 modules, 2 modules}
+\end{axis}
+\end{tikzpicture}
+\caption{Measured output power against temperature difference.}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Load & $\Delta T$ (K) & Power (mW)\\
+\midrule
+Idle & 12 & 15\\
+Gaming & 38 & 160\\
+Training & 51 & 284\\
+\bottomrule
+\end{tabular}
+\caption{Power at three workloads.}
+\end{table}
+
+\section{Matrix model}
+The thermal network is solved as
+\[
+\begin{bmatrix} G_{11} & -G_{12} \\ -G_{21} & G_{22} \end{bmatrix}
+\begin{bmatrix} T_h \\ T_c \end{bmatrix}
+=
+\begin{bmatrix} Q_{gpu} \\ 0 \end{bmatrix}.
+\]
+A photo of the prototype follows.
+
+\begin{center}
+\includegraphics[width=0.5\textwidth]{bars.png}
+\end{center}
+\end{document}

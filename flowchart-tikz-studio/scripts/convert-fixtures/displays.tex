@@ -1,0 +1,29 @@
+\documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\begin{document}
+\section{Tracking}
+For a predicted box $p$ and detection $d$ of the same group, similarity starts from intersection over union, and a distance term is used when boxes are compatible:
+\begin{equation}
+s(p,d)=\begin{cases}\max\bigl(\mathrm{IoU},\ \tfrac12\,\eta\bigr), & \mathrm{IoU}<0.2,\\ \mathrm{IoU}(p,d), & \text{otherwise},\end{cases}
+\end{equation}
+with $\eta=0.8$ and residual $r=z-(\hat c+v\,\Delta t)$. A frame is submitted if
+\begin{equation}
+t-t_{\mathrm{last}}\geq\frac{1}{f_s}-\epsilon,\qquad \epsilon=10\ \mathrm{ms}.
+\end{equation}
+A crossing is registered only when
+\begin{equation}
+\mathrm{sgn}\,d(g_t)\neq\mathrm{sgn}\,d(g_{t'}),\quad \overline{g_{t'}g_t}\cap\overline{ab}\neq\emptyset,\quad r\notin\mathcal{C}_\omega,
+\end{equation}
+and a zone is entered when
+\begin{equation}
+\mathrm{entered}\iff n_{\mathrm{in}}\geq N\ \wedge\ t-t_{\mathrm{first}}\geq T,
+\end{equation}
+where the norm is
+\begin{equation}
+0\leq t_n-t_m\leq 8\ \mathrm{s},\quad \|g_n-g_m\|\leq 0.35\,D_{\mathrm{frame}},\quad \phi_n^\top\phi_m>0.8.
+\end{equation}
+Thresholds are $\tau=0.8$ and $\delta=0.012\,D$ here.
+\end{document}

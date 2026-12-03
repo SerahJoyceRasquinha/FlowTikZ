@@ -6,6 +6,61 @@ import type { LatexProject, LoadProgress } from '../project/project';
 import type { Block, ProjectDocument } from '../project/document';
 import type { Placement, Target } from '../project/figure';
 import { downloadBlob } from '../export/file';
+import type { ConversionReport, ConvertProgress } from '../convert/project';
+
+/** A PDF or Word document waiting for the user to start its conversion. */
+export interface ConvertRequest {
+  kind: 'pdf' | 'docx';
+  file: Blob;
+  name: string;
+}
+
+export interface ConvertingState {
+  kind: 'pdf' | 'docx';
+  name: string;
+  progress: ConvertProgress | null;
+  error: string | null;
+}
+
+/**
+ * What to tell the user when a file cannot be converted at all. The
+ * converters fall back to plain text or page images for anything inside a
+ * readable file, so this is only reached for files that cannot be opened;
+ * a programming error is never shown raw.
+ */
+export function friendlyConvertError(err: unknown, kind: 'pdf' | 'docx'): string {
+  const e = err as { name?: string; message?: string } | null;
+  const name = e?.name ?? '';
+  const msg = e?.message ?? '';
+  if (name === 'PasswordException' || /password/i.test(msg)) return 'This PDF is protected with a password. Open it, save a copy without the password (Print → Save as PDF works), and convert that copy.';
+  if (name === 'InvalidPDFException' || /Invalid PDF|not a PDF/i.test(msg)) return 'This file is damaged or is not really a PDF. Try opening it and saving it again as PDF, then convert the new copy.';
+  if (name === 'MissingPDFException') return 'The file could not be read. It may have been moved or deleted while it was being opened.';
+  if (name === 'DocxError' && msg) return msg;
+  if (/out of memory|allocation failed|Array buffer allocation/i.test(msg)) return `This ${kind === 'pdf' ? 'PDF' : 'document'} is too large to convert in the browser. Try a lower figure resolution, or split it into smaller parts.`;
+  return `This ${kind === 'pdf' ? 'PDF' : 'Word document'} could not be opened for conversion. If it opens normally elsewhere, save a fresh copy (${kind === 'pdf' ? 'Print → Save as PDF' : 'File → Save As → .docx'}) and convert that. (Details: ${msg || name || 'unknown'})`;
+}
+
+/** What a dropped or picked file is, by its first bytes and then its name. */
+export async function documentKind(file: Blob, name: string): Promise<'pdf' | 'docx' | 'doc' | null> {
+  const part = file.slice(0, 8);
+  const head = new Uint8Array(
+    typeof part.arrayBuffer === 'function'
+      ? await part.arrayBuffer()
+      : await new Promise<ArrayBuffer>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result as ArrayBuffer);
+          r.onerror = () => reject(r.error);
+          r.readAsArrayBuffer(part);
+        }),
+  );
+  if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) return 'pdf';
+  if (head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0) return 'doc';
+  if (/\.pdf$/i.test(name)) return 'pdf';
+  if (/\.(docx|docm|dotx)$/i.test(name)) return 'docx';
+  if (/\.doc$/i.test(name)) return 'doc';
+  if (head[0] === 0x50 && head[1] === 0x4b && /\.(docx|docm|dotx)$/i.test(name)) return 'docx';
+  return null;
+}
 
 /* The project code is loaded the first time a project is opened. */
 type Lib = typeof import('../project/lib');
@@ -72,6 +127,23 @@ interface ProjectState {
   stash: { doc: Diagram; past: Diagram[]; future: Diagram[]; outputMode: 'standalone' | 'snippet' } | null;
   /** Files changed and not yet downloaded. */
   dirtyCount: () => number;
+  /** A converted project that has not been downloaded yet. */
+  unsavedConversion: boolean;
+  /** Anything that would be lost by closing the project. */
+  hasUnsaved: () => boolean;
+
+  /* PDF / Word -> LaTeX project */
+  convertRequest: ConvertRequest | null;
+  converting: ConvertingState | null;
+  conversionReport: ConversionReport | null;
+  /** Ask to convert a PDF or Word file; opens the options dialog. */
+  requestConvert: (file: Blob, name?: string) => Promise<void>;
+  cancelConvert: () => void;
+  convertDocument: (opts: { dpi: number; vectorFigures: boolean }) => Promise<void>;
+  dismissConvertError: () => void;
+  dismissReport: () => void;
+  /** Replace the text of one project file (source editing), as one undo step. */
+  editFile: (path: string, text: string) => boolean;
 
   importZip: (file: File | Blob, name?: string) => Promise<void>;
   dismissImport: () => void;
@@ -99,6 +171,13 @@ interface ProjectState {
 }
 
 const HISTORY = 100;
+
+let convertAbort = false;
+class ConvertCancelled extends Error {
+  constructor() {
+    super('cancelled');
+  }
+}
 
 function reparse(project: LatexProject): ProjectDocument {
   return L().parseDocument(project.mainPath, L().access(project));
@@ -151,10 +230,14 @@ export const useProject = create<ProjectState>((set, get) => ({
   exporting: false,
   savedVersion: 0,
   stash: null,
+  unsavedConversion: false,
+  convertRequest: null,
+  converting: null,
+  conversionReport: null,
 
   importZip: async (file, name) => {
     const fileName = name ?? (file as File).name ?? 'project.zip';
-    if (get().project && get().dirtyCount() && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    if (get().project && get().hasUnsaved() && typeof window !== 'undefined' && typeof window.confirm === 'function') {
       if (!window.confirm('Open another project? Changes to the current one that you have not downloaded will be lost.')) return;
     }
     set({ importing: { name: fileName, progress: null, error: null } });
@@ -169,6 +252,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         return;
       }
       enterProjectMode(get, set, project);
+      set({ unsavedConversion: false });
       if (project.warnings.length) useEditor.getState().setStatus(`Opened ${project.name} with ${project.warnings.length} note${project.warnings.length > 1 ? 's' : ''}: ${project.warnings[0]}`);
     } catch (err) {
       const details = (err as { details?: string[] })?.details ?? [];
@@ -196,7 +280,7 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   close: () => {
     const { project, stash } = get();
-    if (project && get().dirtyCount() && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    if (project && get().hasUnsaved() && typeof window !== 'undefined' && typeof window.confirm === 'function') {
       if (!window.confirm('Close the project? Changes you have not downloaded will be lost.')) return;
     }
     const ed = useEditor.getState();
@@ -205,7 +289,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       useEditor.setState({ past: stash.past, future: stash.future });
       ed.setOutputMode(stash.outputMode);
     }
-    set({ project: null, doc: null, caret: null, frame: null, past: [], future: [], stash: null, pending: null, activeFile: null });
+    set({ project: null, doc: null, caret: null, frame: null, past: [], future: [], stash: null, pending: null, activeFile: null, unsavedConversion: false });
   },
 
   setLeftTab: (t) => set({ leftTab: t }),
@@ -355,13 +439,85 @@ export const useProject = create<ProjectState>((set, get) => ({
     try {
       const blob = await L().exportProject(project);
       downloadBlob(blob, `${project.name}-flowtikz.zip`);
-      set({ savedVersion: get().version });
+      set({ savedVersion: get().version, unsavedConversion: false });
       useEditor.getState().setStatus(`Saved ${project.name}-flowtikz.zip with ${get().dirtyCount()} changed file(s). Upload it to Overleaf as a new project.`);
     } catch (err) {
       useEditor.getState().setStatus(err instanceof Error ? `Export failed: ${err.message}` : 'Export failed.');
     } finally {
       set({ exporting: false });
     }
+  },
+
+  hasUnsaved: () => get().unsavedConversion || get().dirtyCount() > 0,
+
+  requestConvert: async (file, name) => {
+    const fileName = name ?? (file as File).name ?? 'document';
+    const kind = await documentKind(file, fileName);
+    if (kind === 'doc') {
+      set({ converting: { kind: 'docx', name: fileName, progress: null, error: 'This is an old Word 97-2003 .doc file. Open it in Word (or LibreOffice) and save it as .docx, then convert the .docx.' } });
+      return;
+    }
+    if (!kind) {
+      set({ converting: { kind: 'pdf', name: fileName, progress: null, error: 'Only PDF (.pdf) and Word (.docx) documents can be converted to a LaTeX project.' } });
+      return;
+    }
+    set({ convertRequest: { kind, file, name: fileName }, converting: null });
+  },
+
+  cancelConvert: () => {
+    convertAbort = true;
+    set({ convertRequest: null, converting: null });
+  },
+
+  convertDocument: async (opts) => {
+    const req = get().convertRequest;
+    if (!req || get().converting) return;
+    if (get().project && get().hasUnsaved() && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Convert this document? Changes to the open project that you have not downloaded will be lost.')) return;
+    }
+    convertAbort = false;
+    set({ convertRequest: null, converting: { kind: req.kind, name: req.name, progress: null, error: null } });
+    const onProgress = (p: ConvertProgress) => {
+      if (convertAbort) throw new ConvertCancelled();
+      const cur = get().converting;
+      if (cur) set({ converting: { ...cur, progress: p } });
+    };
+    try {
+      const conv = await import('../convert/browser');
+      const { packProject } = await import('../convert/project');
+      const result =
+        req.kind === 'pdf'
+          ? await conv.convertPdfFile(req.file, req.name, { dpi: opts.dpi, onProgress })
+          : await conv.convertDocxFile(req.file, req.name, { vectorFigures: opts.vectorFigures, onProgress });
+      if (convertAbort) return;
+      onProgress({ stage: 'Opening the LaTeX project', done: 0, total: 1 });
+      const zip = await packProject(result);
+      const { loadProject } = await loadLib();
+      const project = await loadProject(zip, `${result.name}.zip`);
+      project.mainPath = result.mainPath;
+      if (convertAbort) return;
+      enterProjectMode(get, set, project);
+      set({ converting: null, conversionReport: result.report, unsavedConversion: true });
+      useEditor.getState().setStatus(`Converted ${req.name} to a LaTeX project. Click in the document to draw there, edit the source on the LaTeX tab, and Download .zip for Overleaf.`);
+    } catch (err) {
+      if (err instanceof ConvertCancelled || convertAbort) {
+        set({ converting: null });
+        useEditor.getState().setStatus('Conversion cancelled.');
+        return;
+      }
+      set({ converting: { kind: req.kind, name: req.name, progress: null, error: friendlyConvertError(err, req.kind) } });
+    }
+  },
+
+  dismissConvertError: () => set({ converting: null }),
+  dismissReport: () => set({ conversionReport: null }),
+
+  editFile: (path, text) => {
+    const { project } = get();
+    if (!project || !project.files[path] || project.files[path].text === undefined) return false;
+    if (project.files[path].text === text) return false;
+    applyEdits(get, set, new Map([[path, text]]));
+    return true;
   },
 
   dirtyCount: () => {

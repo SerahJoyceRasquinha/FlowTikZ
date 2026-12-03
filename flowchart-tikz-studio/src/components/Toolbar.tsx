@@ -71,6 +71,9 @@ export function Toolbar({ svgRef, onShowHelp, onStartTour, canvasSize }: Props) 
   const fileInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
+  const convertInput = useRef<HTMLInputElement>(null);
+  const [convertKind, setConvertKind] = useState<'pdf' | 'docx'>('pdf');
+  const converting = useProject((p) => p.converting !== null && !p.converting.error);
   const projectOpen = useProject((p) => p.project !== null);
   const projectBusy = useProject((p) => p.importing !== null && !p.importing.error);
   /** In project mode a tool first opens a drawing in the page; returns false if it cannot. */
@@ -204,15 +207,52 @@ export function Toolbar({ svgRef, onShowHelp, onStartTour, canvasSize }: Props) 
         </button>
       </div>
 
+      {/* ------------------------------------------------------- freehand */}
+      <div className="tool-group ink-group" role="group" aria-label="Freehand drawing" data-tour="ink">
+        <button
+          className={`btn tool${s.tool === 'pen' ? ' on' : ''}`}
+          onClick={() => ready() && s.setTool('pen')}
+          title="Pen (P): draw freehand. Strokes become smooth vector curves and the LaTeX draws exactly the same curves. Shift: straight line"
+          aria-label="Pen"
+          aria-pressed={s.tool === 'pen'}
+          data-action="pen"
+        >
+          <Icon name="pen" />
+          <span className="tool-label">Draw</span>
+          <span className="kbd-hint" aria-hidden="true">P</span>
+        </button>
+        <button
+          className={`btn tool icon-only${s.tool === 'highlighter' ? ' on' : ''}`}
+          onClick={() => ready() && s.setTool('highlighter')}
+          title="Highlighter (M): a wide, see-through marker"
+          aria-label="Highlighter"
+          aria-pressed={s.tool === 'highlighter'}
+          data-action="highlighter"
+        >
+          <Icon name="highlighter" />
+        </button>
+        <button
+          className={`btn tool icon-only${s.tool === 'eraser' ? ' on' : ''}`}
+          onClick={() => ready() && s.setTool('eraser')}
+          title="Remove freehand strokes with the eraser (E): drag over them"
+          aria-label="Eraser"
+          aria-pressed={s.tool === 'eraser'}
+          data-action="eraser"
+        >
+          <Icon name="inkEraser" />
+        </button>
+      </div>
+
       <button
         className="btn tool chart-btn"
         onClick={() => ready() && s.openChartBuilder({ mode: 'new' })}
         title="Build a bar, line, pie or other chart from an Excel or CSV file"
         data-action="chart"
+        aria-label="Build a chart from data"
         data-tour="chart"
       >
         <Icon name="chart" />
-        Chart<span className="label-long"> from data</span>
+        <span className="label-narrow">Chart</span><span className="label-long"> from data</span>
       </button>
 
       <button
@@ -220,10 +260,11 @@ export function Toolbar({ svgRef, onShowHelp, onStartTour, canvasSize }: Props) 
         onClick={() => ready() && s.openTemplates('flow')}
         title="Ready-made flowcharts, formulas, physics circuits and laws, chemical reactions and molecules"
         data-action="templates"
+        aria-label="Open the template library"
         data-tour="templates"
       >
         <Icon name="templates" />
-        Templates
+        <span className="label-narrow">Templates</span>
       </button>
 
       {/* -------------------------------------------------------- science */}
@@ -433,6 +474,30 @@ export function Toolbar({ svgRef, onShowHelp, onStartTour, canvasSize }: Props) 
               title="Open a LaTeX project zip (main .tex with its folders), preview it, and draw figures straight into the document"
               data-action="open-project"
             />
+            <MenuItem
+              icon="pdf"
+              label={converting ? 'Converting…' : 'PDF → LaTeX project'}
+              sub="Text, styles, formulas, tables; figures as hi-res images"
+              onClick={run(() => {
+                setConvertKind('pdf');
+                setTimeout(() => convertInput.current?.click(), 0);
+              })}
+              disabled={converting}
+              title="Convert a PDF into an editable LaTeX project: text and styles, rebuilt formulas, tables, and every figure saved as a high-resolution image in figures/"
+              data-action="convert-pdf"
+            />
+            <MenuItem
+              icon="word"
+              label={converting ? 'Converting…' : 'Word → LaTeX project'}
+              sub="A .docx with its styles, equations, tables and pictures"
+              onClick={run(() => {
+                setConvertKind('docx');
+                setTimeout(() => convertInput.current?.click(), 0);
+              })}
+              disabled={converting}
+              title="Convert a Word (.docx) document into an editable LaTeX project: styles, Word equations as real LaTeX maths, tables, pictures in figures/, charts as editable figures"
+              data-action="convert-docx"
+            />
             {projectOpen && (
               <MenuItem
                 icon="x"
@@ -555,6 +620,23 @@ export function Toolbar({ svgRef, onShowHelp, onStartTour, canvasSize }: Props) 
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) void useProject.getState().importZip(file);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={convertInput}
+        type="file"
+        accept={
+          convertKind === 'pdf'
+            ? '.pdf,application/pdf'
+            : '.docx,.docm,.dotx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword'
+        }
+        style={{ display: 'none' }}
+        aria-label={convertKind === 'pdf' ? 'Convert a PDF to a LaTeX project' : 'Convert a Word document to a LaTeX project'}
+        data-input="convert"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void useProject.getState().requestConvert(file);
           e.target.value = '';
         }}
       />

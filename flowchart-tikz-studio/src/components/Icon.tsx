@@ -28,6 +28,48 @@ const PATHS: Record<string, React.ReactNode> = {
     </>
   ),
   select: <path d="M5 3l14 8-6 1.6L10 19z" />,
+  /* Freehand */
+  pen: (
+    <>
+      <path d="M4 20l1.2-4.6L16.6 4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" />
+      <path d="M14.5 6l3.5 3.5" />
+    </>
+  ),
+  highlighter: (
+    <>
+      <path d="M9 15l-2.5 2.5L4 17l1-3 2.5-2.5" />
+      <path d="M7.5 11.5L15 4l5 5-7.5 7.5z" />
+      <path d="M4 21h9" strokeWidth="3" opacity="0.5" />
+    </>
+  ),
+  inkEraser: (
+    <>
+      <path d="M7 21h13" />
+      <path d="M5.2 15.2l9.6-9.6a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L11.6 20H8.4z" />
+      <path d="M9.5 11l5.5 5.5" />
+    </>
+  ),
+  /* Documents */
+  pdf: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M8.5 16.5v-4h1.2a1.2 1.2 0 0 1 0 2.4H8.5M13 12.5v4h.8a1.6 1.6 0 0 0 1.6-1.6v-.8a1.6 1.6 0 0 0-1.6-1.6zM17.5 12.5H16v4M16 14.5h1.2" />
+    </>
+  ),
+  word: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M8 12l1.3 5 1.7-4 1.7 4 1.3-5" />
+    </>
+  ),
+  edit: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </>
+  ),
   pan: (
     <>
       <path d="M12 3v18M3 12h18" />

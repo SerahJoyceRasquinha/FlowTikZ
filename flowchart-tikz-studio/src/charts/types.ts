@@ -48,6 +48,8 @@ export interface ValueField {
   /** Column name, or null for "count of records". */
   field: string | null;
   agg: Aggregation;
+  /** Series name to show instead of "Sum of <field>" (set by converted Word charts). */
+  label?: string;
 }
 
 /**

@@ -414,6 +414,63 @@ function ShapePane({ nodes }: { nodes: Node[] }) {
   );
 }
 
+/** Freehand strokes: the pen they were drawn with, and where they sit. */
+function InkPane({ nodes }: { nodes: Node[] }) {
+  const commit = useEditor((s) => s.commit);
+  const updateNodeStyle = useEditor((s) => s.updateNodeStyle);
+  const ids = nodes.map((n) => n.id);
+  const first = nodes[0];
+  const many = nodes.length > 1;
+  const patchNodes = (fn: (n: Node) => void) =>
+    commit((d) => {
+      for (const id of ids) {
+        const n = d.nodes[id];
+        if (n) fn(n);
+      }
+    });
+  const curves = (first.path ?? []).filter((p) => p.c === 'C').length;
+  const lines = (first.path ?? []).filter((p) => p.c === 'L').length;
+  return (
+    <>
+      <div className="inspector-head">
+        <span className="eyebrow">{many ? `${nodes.length} freehand strokes` : 'Freehand stroke'}</span>
+        <h3>{many ? 'Batch edit' : `Stroke ${first.id}`}</h3>
+        <p className="note">
+          {many
+            ? 'Drawn by hand and kept as vector curves.'
+            : `${curves} Bézier curve${curves === 1 ? '' : 's'}${lines ? ` and ${lines} straight piece${lines === 1 ? '' : 's'}` : ''}. The LaTeX draws exactly these curves with TikZ, so it stays sharp at any size.`}
+        </p>
+      </div>
+      <section>
+        <h4>Pen</h4>
+        <ColorField label="Colour" value={first.style.stroke} onChange={(hex) => updateNodeStyle(ids, { stroke: hex })} />
+        <div className="grid-2">
+          <NumberField label="Width" value={first.style.strokeWidth} step={0.5} min={0.2} onChange={(v) => updateNodeStyle(ids, { strokeWidth: Math.max(0.2, v) })} />
+          <SelectField label="Line" value={first.style.strokeStyle} options={STROKE_STYLES.filter((o) => o.value !== 'none')} onChange={(v) => updateNodeStyle(ids, { strokeStyle: v })} />
+        </div>
+        <SliderField label="Opacity" value={first.style.strokeOpacity} onChange={(v) => updateNodeStyle(ids, { strokeOpacity: Math.max(0.05, v) })} />
+      </section>
+      <section>
+        <h4>Geometry</h4>
+        <div className="grid-2">
+          <NumberField label="X" value={first.x} onChange={(v) => patchNodes((n) => void (n.x = v))} />
+          <NumberField label="Y" value={first.y} onChange={(v) => patchNodes((n) => void (n.y = v))} />
+          <NumberField label="Width" value={first.w} min={1} onChange={(v) => patchNodes((n) => void (n.w = Math.max(1, v)))} />
+          <NumberField label="Height" value={first.h} min={1} onChange={(v) => patchNodes((n) => void (n.h = Math.max(1, v)))} />
+          <NumberField label="Rotation" value={first.rotation} step={5} suffix="deg" onChange={(v) => patchNodes((n) => void (n.rotation = v))} />
+        </div>
+      </section>
+      <section>
+        <h4>Object</h4>
+        <label className="checkline">
+          <input type="checkbox" checked={first.locked} onChange={(e) => patchNodes((n) => void (n.locked = e.target.checked))} />
+          Locked
+        </label>
+      </section>
+    </>
+  );
+}
+
 function EdgePane({ edges }: { edges: Edge[] }) {
   const commit = useEditor((s) => s.commit);
   const ids = edges.map((e) => e.id);
@@ -720,7 +777,8 @@ export function PropertyInspector() {
         <ChartPane key={nodes[0].id} node={nodes[0]} />
       )}
       {nodes.length > 0 && edges.length === 0 && nodes.every(isSciencePaneNode) && <SciencePane nodes={nodes} />}
-      {nodes.length > 0 && edges.length === 0 && !nodes.every(isSciencePaneNode) && !(nodes.length === 1 && nodes[0].kind === 'chart' && nodes[0].chart) && (
+      {nodes.length > 0 && edges.length === 0 && nodes.every((n) => n.kind === 'ink') && <InkPane nodes={nodes} />}
+      {nodes.length > 0 && edges.length === 0 && !nodes.every(isSciencePaneNode) && !nodes.every((n) => n.kind === 'ink') && !(nodes.length === 1 && nodes[0].kind === 'chart' && nodes[0].chart) && (
         <ShapePane nodes={nodes} />
       )}
       {edges.length > 0 && nodes.length === 0 && <EdgePane edges={edges} />}

@@ -1,6 +1,6 @@
 import type { Block, ProjectDocument } from './document';
 import { MATH_ENVS } from './document';
-import { maskTex, readGroup } from './texScan';
+import { maskTex, readGroup, readOptional } from './texScan';
 
 /**
  * What the preview needs to look like the compiled document: page size,
@@ -49,6 +49,84 @@ export interface PageGeometry {
   /** Book-like classes number chapters. */
   hasChapters: boolean;
   slides: boolean;
+  /** Paragraphs are not indented (parskip, or \\parindent set to 0). */
+  noIndent: boolean;
+  /** Space between paragraphs, in points. */
+  parskipPt: number;
+  /** How headings look when the preamble restyles them (titlesec), by section level. */
+  headingLooks: Record<number, HeadingLook>;
+}
+
+export interface HeadingLook {
+  /** Size relative to the body font. */
+  scale?: number;
+  bold?: boolean;
+  italic?: boolean;
+  smallCaps?: boolean;
+  sans?: boolean;
+  color?: string;
+  /** A rule under the heading (\\titlerule): thickness in points and colour. */
+  rule?: { th: number; color?: string };
+  /** \\titlespacing before/after, in points. */
+  before?: number;
+  after?: number;
+}
+
+const LOOK_SIZES: Record<string, number> = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, normalsize: 1, large: 1.2, Large: 1.44, LARGE: 1.73, huge: 2.07, Huge: 2.49 };
+const LEVEL_OF: Record<string, number> = { chapter: 1, section: 2, subsection: 3, subsubsection: 4, paragraph: 5 };
+
+function colorOf(spec: string): string | undefined {
+  const m = /\\color\s*(?:\[(\w+)\])?\s*\{([^}]*)\}/.exec(spec);
+  if (!m) return undefined;
+  if (m[1] && /^html$/i.test(m[1]) && /^[0-9a-f]{6}$/i.test(m[2].trim())) return `#${m[2].trim()}`;
+  if (!m[1] && /^[a-z]+$/i.test(m[2].trim())) return m[2].trim();
+  return undefined;
+}
+
+/** Read \\titleformat / \\titlespacing from a preamble into heading looks. */
+export function headingLooks(pre: string, fontPt: number): Record<number, HeadingLook> {
+  const out: Record<number, HeadingLook> = {};
+  const re = /\\titleformat\*?\s*\{\s*\\(\w+)\s*\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(pre))) {
+    const lvl = LEVEL_OF[m[1]];
+    if (!lvl) continue;
+    let j = m.index + m[0].length;
+    const shape = readOptional(pre, j);
+    if (shape) j = shape.end;
+    const fmt = readGroup(pre, j);
+    if (!fmt) continue;
+    j = fmt.end;
+    for (let n = 0; n < 3; n++) {
+      const g = readGroup(pre, j);
+      if (!g) break;
+      j = g.end;
+    }
+    const after = readOptional(pre, j);
+    const f = fmt.content;
+    const look: HeadingLook = {};
+    const size = /\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\b/.exec(f);
+    if (size) look.scale = LOOK_SIZES[size[1]];
+    const fs = /\\fontsize\s*\{([\d.]+)\}/.exec(f);
+    if (fs) look.scale = Number(fs[1]) / fontPt;
+    look.bold = /\\bfseries|\\textbf/.test(f);
+    if (/\\itshape|\\textit/.test(f)) look.italic = true;
+    if (/\\scshape/.test(f)) look.smallCaps = true;
+    if (/\\sffamily/.test(f)) look.sans = true;
+    look.color = colorOf(f);
+    if (after && /\\titlerule/.test(after.content)) {
+      const th = /\\titlerule\s*\[([^\]]*)\]/.exec(after.content);
+      look.rule = { th: (th && toPoints(th[1], fontPt)) || 0.4, color: colorOf(after.content) };
+    }
+    out[lvl] = look;
+  }
+  const sp = /\\titlespacing\*?\s*\{\s*\\(\w+)\s*\}\s*\{([^}]*)\}\s*\{([^}]*)\}\s*\{([^}]*)\}/g;
+  while ((m = sp.exec(pre))) {
+    const lvl = LEVEL_OF[m[1]];
+    if (!lvl) continue;
+    out[lvl] = { ...(out[lvl] ?? {}), before: toPoints(m[3], fontPt) ?? undefined, after: toPoints(m[4], fontPt) ?? undefined };
+  }
+  return out;
 }
 
 const PAPER: Record<string, [number, number]> = {
@@ -181,7 +259,10 @@ export function pageGeometry(doc: ProjectDocument, mainText: string): PageGeomet
   }
   textWidth = Math.max(120, Math.min(textWidth, paperW - 20));
   left = Math.max(0, Math.min(left, paperW - textWidth));
-  return { paperW, paperH, textWidth, left, top, fontPt, columns, columnSep, className: cls, hasChapters, slides };
+  const noIndent = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bparskip\b[^}]*\}/.test(pre) || /\\setlength\s*\{?\s*\\parindent\s*\}?\s*\{\s*0(?:pt|em|cm|mm|bp)?\s*\}/.test(pre);
+  const ps = /\\setlength\s*\{?\s*\\parskip\s*\}?\s*\{([^}]*)\}/.exec(pre);
+  const parskipPt = ps ? toPoints(ps[1].replace(/\s*plus.*$/, ''), fontPt) ?? 0 : noIndent ? fontPt * 0.5 : 0;
+  return { paperW, paperH, textWidth, left, top, fontPt, columns, columnSep, className: cls, hasChapters, slides, noIndent, parskipPt, headingLooks: headingLooks(pre, fontPt) };
 }
 
 /* ============================================================= numbering */
@@ -221,8 +302,14 @@ export function numberDocument(doc: ProjectDocument, geo: PageGeometry): Numberi
   const topLevel = geo.hasChapters ? 1 : 2;
   const prefix = () => (geo.hasChapters && counters[1] ? `${appendix ? String.fromCharCode(64 + counters[1]) : counters[1]}.` : '');
 
+  const COUNTER_LEVEL: Record<string, number> = { chapter: 1, section: 2, subsection: 3, subsubsection: 4 };
   for (const b of doc.blocks) {
     const masked = maskTex(b.text);
+    // \setcounter{section}{6} before a heading (converted documents keep their numbering this way).
+    for (const m of b.text.matchAll(/\\(set|addto)counter\{(chapter|section|subsection|subsubsection)\}\{\s*(-?\d+)\s*\}/g)) {
+      const lvl = COUNTER_LEVEL[m[2]];
+      counters[lvl] = m[1] === 'set' ? Number(m[3]) : counters[lvl] + Number(m[3]);
+    }
     if (b.kind === 'command' && b.name === 'appendix') {
       appendix = true;
       counters[topLevel] = 0;

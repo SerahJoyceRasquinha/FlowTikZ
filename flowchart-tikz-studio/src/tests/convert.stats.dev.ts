@@ -1,0 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { loadPdfNode } from './helpers/pdfNode';
+import { extractPage } from '../convert/pdf/extract';
+import { analyse } from '../convert/pdf/layout';
+declare const process: { argv: string[] };
+const [file] = process.argv.slice(2);
+const { pdfjs, doc } = await loadPdfNode(new Uint8Array(readFileSync(file)));
+const pages = [];
+for (let i = 1; i <= doc.numPages; i++) pages.push(await extractPage(pdfjs, await doc.getPage(i), i - 1));
+const res = analyse(pages);
+const { fonts, ...st } = res.stats;
+console.log(JSON.stringify({ ...st, bodyFont: st.bodyFont.name }));
+for (const b of res.blocks) console.log(b.t, b.page, b.y.toFixed(1), b.t === 'list' ? `gap=${b.itemGap}` : b.t === 'heading' ? `L${b.level} ${b.lines.map((l) => l.runs.map((r) => r.str).join('')).join(' ')}` : b.t === 'para' ? b.lines.map((l) => l.runs.map((r) => r.str).join('')).join(' ').slice(0, 50) : '');
+void fonts;

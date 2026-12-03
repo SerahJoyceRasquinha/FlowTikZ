@@ -18,6 +18,7 @@ declare module 'node:fs' {
   export function mkdtempSync(prefix: string): string;
   export function mkdirSync(path: string, opts?: { recursive?: boolean }): void;
   export function existsSync(path: string): boolean;
+  export function readdirSync(path: string): string[];
   export function statSync(path: string): { size: number };
   export function rmSync(path: string, opts?: { recursive?: boolean; force?: boolean }): void;
 }
@@ -38,4 +39,8 @@ declare module 'node:child_process' {
   }
   export function execFileSync(cmd: string, args: string[], opts?: { stdio?: string; cwd?: string; timeout?: number; maxBuffer?: number }): Buffer;
   export function spawnSync(cmd: string, args: string[], opts?: { cwd?: string; encoding?: string; timeout?: number }): SpawnResult;
+}
+
+declare module 'node:buffer' {
+  export const Blob: typeof globalThis.Blob;
 }

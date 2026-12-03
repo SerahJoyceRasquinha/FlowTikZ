@@ -37,8 +37,36 @@ import { mirrorMolecule } from '../science/chem/molecule';
 import { getShapeDef } from '../model/shapes';
 import { distanceToSegment } from '../model/geometry';
 import { routeEdge } from '../model/routing';
+import { DEFAULT_INK, makeInkNode, type InkStyle, type InkTool } from '../model/ink';
+import type { Seg } from '../model/path';
 
-export type Tool = 'select' | 'pan' | 'connect' | 'text' | 'shape';
+export type Tool = 'select' | 'pan' | 'connect' | 'text' | 'shape' | 'pen' | 'highlighter' | 'eraser';
+
+/** The freehand tools. */
+export function isInkTool(t: Tool): t is 'pen' | 'highlighter' | 'eraser' {
+  return t === 'pen' || t === 'highlighter' || t === 'eraser';
+}
+
+const INK_KEY = 'flowtikz.ink.v1';
+
+function loadInk(): Record<InkTool, InkStyle> {
+  const out: Record<InkTool, InkStyle> = { pen: { ...DEFAULT_INK.pen }, highlighter: { ...DEFAULT_INK.highlighter } };
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(INK_KEY) : null;
+    const saved = raw ? JSON.parse(raw) : null;
+    for (const t of ['pen', 'highlighter'] as const) {
+      const v = saved?.[t];
+      if (!v || typeof v !== 'object') continue;
+      if (typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color)) out[t].color = v.color.toLowerCase();
+      if (Number.isFinite(v.width) && v.width > 0 && v.width <= 60) out[t].width = v.width;
+      if (Number.isFinite(v.opacity) && v.opacity > 0 && v.opacity <= 1) out[t].opacity = v.opacity;
+      if (v.smoothing === 0 || v.smoothing === 1 || v.smoothing === 2) out[t].smoothing = v.smoothing;
+    }
+  } catch {
+    /* private mode or damaged settings: defaults */
+  }
+  return out;
+}
 
 export interface Viewport {
   zoom: number;
@@ -144,6 +172,11 @@ export interface EditorState {
 
   /* -------- tools & view -------- */
   setTool: (t: Tool) => void;
+  /** Pen and highlighter settings, remembered between visits. */
+  ink: Record<InkTool, InkStyle>;
+  setInkStyle: (tool: InkTool, patch: Partial<InkStyle>) => void;
+  /** Add one finished freehand stroke (one undo step). Returns its id, or null for nothing. */
+  addInkStroke: (segs: Seg[], tool: InkTool) => string | null;
   armShape: (kind: string | null) => void;
   setView: (v: Partial<Viewport>) => void;
   zoomBy: (factor: number, centre?: Point) => void;
@@ -300,6 +333,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selection: [],
   tool: 'select',
   pendingShape: null,
+  ink: loadInk(),
   view: { zoom: 1, panX: 60, panY: 60 },
   editingNodeId: null,
   editingEdgeId: null,
@@ -523,7 +557,28 @@ export const useEditor = create<EditorState>((set, get) => ({
   clearSelection: () => set({ selection: [], editingNodeId: null }),
 
   /* ------------------------------------------------------- tools & view */
-  setTool: (t) => set({ tool: t, pendingShape: t === 'shape' ? get().pendingShape : null }),
+  setTool: (t) => set({ tool: t, pendingShape: t === 'shape' ? get().pendingShape : null, ...(isInkTool(t) ? { editingNodeId: null } : {}) }),
+
+  setInkStyle: (tool, patch) => {
+    const ink = { ...get().ink, [tool]: { ...get().ink[tool], ...patch } };
+    set({ ink });
+    try {
+      localStorage.setItem(INK_KEY, JSON.stringify(ink));
+    } catch {
+      /* not remembered, still used */
+    }
+  },
+
+  addInkStroke: (segs, tool) => {
+    const id = nextId('n');
+    const node = makeInkNode(segs, get().ink[tool], id);
+    if (!node) return null;
+    get().commit((d) => {
+      d.nodes[id] = node;
+      d.order.push(id);
+    });
+    return id;
+  },
   armShape: (kind) =>
     set({ pendingShape: kind, tool: kind ? 'shape' : 'select' }),
 

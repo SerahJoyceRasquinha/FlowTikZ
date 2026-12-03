@@ -141,7 +141,7 @@ const STANDALONE_COMMANDS = new Set([
 ]);
 
 /** Commands that print nothing; a paragraph made only of these is hidden. */
-const SILENT = /^(?:\\(?:label|vspace\*?|hspace\*?|noindent|indent|centering|raggedright|raggedleft|setlength|addtolength|setcounter|addtocounter|newcommand\*?|renewcommand\*?|providecommand|def|let|pagestyle|thispagestyle|small|footnotesize|large|Large|normalsize|bigskip|medskip|smallskip|par|newline|linebreak|nopagebreak|vfill|hfill|null|phantomsection|addcontentsline|markboth|markright|graphicspath|DeclareMathOperator\*?|newtheorem|theoremstyle|captionsetup|hypersetup|bibliographystyle|nocite)\b(?:\*?\s*(?:\[[^\]]*\])?\s*(?:\{(?:[^{}]|\{[^{}]*\})*\})*)?|\s)+$/;
+const SILENT = /^(?:\\(?:label|vspace\*?|hspace\*?|setlength|addtolength|setcounter|addtocounter|newcommand\*?|renewcommand\*?|providecommand|def|let|pagestyle|thispagestyle|markboth|markright|graphicspath|DeclareMathOperator\*?|newtheorem|theoremstyle|captionsetup|hypersetup|bibliographystyle|nocite|addcontentsline)\b(?:\*?\s*(?:\[[^\]]*\])?\s*(?:\{(?:[^{}]|\{[^{}]*\})*\})*)?|\\(?:noindent|indent|centering|raggedright|raggedleft|RaggedRight|small|footnotesize|large|Large|normalsize|bigskip|medskip|smallskip|par|newline|linebreak|nopagebreak|vfill|hfill|null|phantomsection)\b|\s)+$/;
 
 interface ParseCtx {
   files: FileAccess;

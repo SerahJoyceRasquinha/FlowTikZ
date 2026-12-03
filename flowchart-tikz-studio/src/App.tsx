@@ -32,6 +32,7 @@ const ScienceDialogs = lazy(() => import('./components/science/ScienceDialogs'))
 const ProjectPanel = lazy(() => import('./components/project/ProjectPanel').then((m) => ({ default: m.ProjectPanel })));
 const DocumentPreview = lazy(() => import('./components/project/DocumentPreview').then((m) => ({ default: m.DocumentPreview })));
 const ProjectImportDialog = lazy(() => import('./components/project/ProjectImportDialog').then((m) => ({ default: m.ProjectImportDialog })));
+const ConvertDialogs = lazy(() => import('./components/project/ConvertDialogs').then((m) => ({ default: m.ConvertDialogs })));
 const TemplateLibrary = lazy(() => import('./components/TemplateLibrary').then((m) => ({ default: m.TemplateLibrary })));
 
 export default function App() {
@@ -57,8 +58,36 @@ export default function App() {
 
   useKeyboardShortcuts({ onShowHelp: () => setHelpOpen(true), canvasSize });
   const projectOpen = useProject((p) => p.project !== null);
+  // In a project, the symbols and the property panel only matter while a drawing is open.
+  const drawingOpen = useProject((p) => p.frame !== null);
   const projectVersion = useProject((p) => p.version);
   const projectDialogs = useProject((p) => p.importing !== null || p.pending !== null);
+  const convertDialogs = useProject((p) => p.convertRequest !== null || p.converting !== null || p.conversionReport !== null);
+
+  /* A PDF or Word file dropped anywhere on the app is offered for conversion. */
+  useEffect(() => {
+    const isFileDrag = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    const over = (e: DragEvent) => {
+      if (!isFileDrag(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const drop = (e: DragEvent) => {
+      if (!isFileDrag(e) || e.defaultPrevented) return;
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      e.preventDefault();
+      if (/\.zip$/i.test(file.name)) void useProject.getState().importZip(file);
+      else if (/\.(pdf|docx|docm|dotx|doc)$/i.test(file.name) || /pdf|word/i.test(file.type)) void useProject.getState().requestConvert(file);
+      else useEditor.getState().setStatus('Drop a PDF or Word (.docx) file to convert it to a LaTeX project, or a LaTeX project .zip to open it. Pictures, SVG and draw.io files go through File → Import diagram.');
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
 
   /* The import controller fits the view once an import lands. */
   const canvasSizeRef = useRef(canvasSize);
@@ -83,7 +112,7 @@ export default function App() {
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
       const p = useProject.getState().project;
-      const projectDirty = !!p && useProject.getState().dirtyCount() > 0;
+      const projectDirty = !!p && useProject.getState().hasUnsaved();
       if (!dirty && !projectDirty) return;
       e.preventDefault();
       e.returnValue = '';
@@ -227,7 +256,7 @@ export default function App() {
         }
         right={
           <div className={`editor-area${projectOpen ? ' project-mode' : ''}`}>
-            <ShapePalette />
+            {(!projectOpen || drawingOpen) && <ShapePalette />}
             {projectOpen ? (
               <ErrorBoundary area="Document preview">
                 <Suspense fallback={<div className="tx-preview" />}>
@@ -242,9 +271,11 @@ export default function App() {
                 <SelectionBar />
               </div>
             )}
-            <ErrorBoundary area="Properties">
-              <PropertyInspector />
-            </ErrorBoundary>
+            {(!projectOpen || drawingOpen) && (
+              <ErrorBoundary area="Properties">
+                <PropertyInspector />
+              </ErrorBoundary>
+            )}
           </div>
         }
       />
@@ -256,6 +287,11 @@ export default function App() {
       {projectDialogs && (
         <Suspense fallback={null}>
           <ProjectImportDialog />
+        </Suspense>
+      )}
+      {convertDialogs && (
+        <Suspense fallback={null}>
+          <ConvertDialogs />
         </Suspense>
       )}
       <ChartBuilder />

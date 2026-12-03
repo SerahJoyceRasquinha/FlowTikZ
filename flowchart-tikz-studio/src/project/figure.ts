@@ -70,7 +70,7 @@ export const PKG_LINE: Record<string, string> = {
   'capt-of': '\\usepackage{capt-of}',
 };
 /** A load order known to work; ams packages before tikz. */
-const PKG_ORDER = ['amsmath', 'amssymb', 'cancel', 'xcolor', 'graphicx', 'tikz', 'pgfplots', 'circuitikz', 'mhchem', 'chemfig', 'float', 'capt-of'];
+export const PKG_ORDER = ['amsmath', 'amssymb', 'cancel', 'xcolor', 'graphicx', 'tikz', 'pgfplots', 'circuitikz', 'mhchem', 'chemfig', 'float', 'capt-of'];
 
 /** Packages that already provide another one. */
 const PROVIDES: Record<string, string[]> = {
@@ -262,8 +262,8 @@ function needLines(code: FigureCode, opts: FigureOptions, provided: Set<string>,
 
 const PKG_BEGIN = '% ---- FlowTikZ: packages for drawn figures ----';
 const PKG_END = '% ---- FlowTikZ: end of packages ----';
-const DEF_BEGIN = '% ---- FlowTikZ: colours and styles for drawn figures ----';
-const DEF_END = '% ---- FlowTikZ: end of colours and styles ----';
+export const DEF_BEGIN = '% ---- FlowTikZ: colours and styles for drawn figures ----';
+export const DEF_END = '% ---- FlowTikZ: end of colours and styles ----';
 
 function findMarked(text: string, begin: string, end: string): { start: number; end: number; inner: string } | null {
   const a = text.indexOf(begin);

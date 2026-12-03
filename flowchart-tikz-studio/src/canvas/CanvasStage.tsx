@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Diagram, Node, Point, PortId, Rect } from '../model/types';
-import { useEditor } from '../state/store';
+import { isInkTool, useEditor } from '../state/store';
+import { fitStroke, straightStroke } from '../model/ink';
+import { segsToSvgPath } from '../model/path';
 import {
   computeSnap,
+  removeObjects,
   nodeBounds,
   selectionBounds,
   snapPoint,
   SnapGuide,
 } from '../model/diagram';
 import { clamp, normalizeRect, rectIntersects, rotatePoint } from '../model/geometry';
-import { hitTest, nodeAtPoint } from '../model/hittest';
+import { hitTest, nodeAtPoint, nodeHitTest } from '../model/hittest';
 import { ShapeView } from './ShapeView';
 import { ConnectorView } from './ConnectorView';
 import {
@@ -23,6 +26,7 @@ import {
 import { TextEditorOverlay } from './TextEditorOverlay';
 import { portAnchor } from '../model/routing';
 import { EmptyState } from '../components/EmptyState';
+import { InkBar } from '../components/InkBar';
 import { useProject } from '../state/projectStore';
 import { useImport } from '../state/importStore';
 import { isCircuitKind } from '../science/physics/circuits';
@@ -53,7 +57,11 @@ type Interaction =
   | { type: 'rotate'; centre: Point; startAngle: number; startRotations: Record<string, number> }
   | { type: 'marquee'; origin: Point; current: Point; additive: boolean }
   | { type: 'pan'; startClient: Point; startPan: Point }
-  | { type: 'connect'; fromNodeId: string; fromPort: PortId; to: Point };
+  | { type: 'connect'; fromNodeId: string; fromPort: PortId; to: Point }
+  /** A freehand stroke in progress: every pointer sample, in diagram units. */
+  | { type: 'ink'; tool: 'pen' | 'highlighter'; points: Point[]; straight: boolean }
+  /** The eraser being dragged: where it was last, to test the swept segment. */
+  | { type: 'erase'; last: Point; erased: number };
 
 const MIN_SIZE = 12;
 
@@ -63,6 +71,10 @@ const NODE_PICK_SLOP = 3;
 const EDGE_PICK_SLOP = 6;
 /** How long the "connected here" marker stays up, in milliseconds. */
 const FLASH_MS = 700;
+/** Eraser reach, in screen pixels. */
+const ERASER_RADIUS = 7;
+/** How far the fitted curve may stray from the hand, in screen pixels, per smoothing level. */
+const INK_TOLERANCE = [0.45, 0.9, 1.5];
 
 export interface CanvasHandle {
   svg: SVGSVGElement | null;
@@ -273,6 +285,22 @@ export function CanvasStage({ onReady }: Props) {
     const s = store.getState();
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
 
+    // 0. Freehand drawing and erasing.
+    if (tool === 'pen' || tool === 'highlighter') {
+      interaction.current = { type: 'ink', tool, points: [world], straight: e.shiftKey };
+      publishHover(NO_HOVER);
+      rerender();
+      return;
+    }
+    if (tool === 'eraser') {
+      s.beginInteraction();
+      interaction.current = { type: 'erase', last: world, erased: 0 };
+      eraseAlong(world, world);
+      publishHover(NO_HOVER);
+      rerender();
+      return;
+    }
+
     // 1. Placing an armed shape.
     if (tool === 'shape' && pendingShape) {
       s.addNode(pendingShape, world);
@@ -413,6 +441,10 @@ export function CanvasStage({ onReady }: Props) {
 
     switch (it.type) {
       case 'none': {
+        if (isInkTool(s.tool)) {
+          setEraserAt(s.tool === 'eraser' ? world : null);
+          return;
+        }
         const picked = pickAt(world);
         const near = portAt(world);
         publishHover({
@@ -454,6 +486,11 @@ export function CanvasStage({ onReady }: Props) {
         rerender();
         break;
       }
+      case 'ink':
+      case 'erase':
+        // Samples are taken as they arrive (see onPointerMove); this only repaints.
+        rerender();
+        break;
       case 'connect': {
         const near = portAt(world, it.fromNodeId);
         publishHover({
@@ -470,6 +507,33 @@ export function CanvasStage({ onReady }: Props) {
   }, [nodeAt, pickAt, portAt, publishHover, rerender, store, toWorld]);
 
   const onPointerMove = (e: React.PointerEvent) => {
+    /*
+     * A stroke needs every sample the hardware reports, not one per frame:
+     * coalescing would cut the corners off fast handwriting. Points are
+     * recorded here, as they arrive, and the screen catches up once a frame.
+     */
+    const live = interaction.current;
+    if (live.type === 'ink' || live.type === 'erase') {
+      const native = e.nativeEvent as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] };
+      let batch: { clientX: number; clientY: number }[] = [];
+      try {
+        batch = native.getCoalescedEvents?.() ?? [];
+      } catch {
+        batch = [];
+      }
+      if (!batch.length) batch = [e];
+      for (const ev of batch) {
+        const w = toWorld(ev.clientX, ev.clientY);
+        if (live.type === 'ink') {
+          live.points.push(w);
+          if (e.shiftKey) live.straight = true;
+        } else {
+          eraseAlong(live.last, w);
+          live.last = w;
+        }
+      }
+      if (live.type === 'erase') setEraserAt(live.last);
+    }
     pendingMove.current = {
       x: e.clientX,
       y: e.clientY,
@@ -638,6 +702,41 @@ export function CanvasStage({ onReady }: Props) {
     });
   };
 
+  /* -------------------------------------------------------------- eraser */
+  const [eraserAt, setEraserAtState] = useState<Point | null>(null);
+  const eraserRef = useRef<Point | null>(null);
+  const setEraserAt = (p: Point | null) => {
+    const cur = eraserRef.current;
+    if (cur === p || (cur && p && Math.abs(cur.x - p.x) < 0.01 && Math.abs(cur.y - p.y) < 0.01)) return;
+    eraserRef.current = p;
+    setEraserAtState(p);
+  };
+
+  /** Remove every freehand stroke the eraser swept over between two points. */
+  const eraseAlong = (a: Point, b: Point) => {
+    const s = store.getState();
+    const zoom = Math.max(s.view.zoom, 0.01);
+    const r = ERASER_RADIUS / zoom;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (r * 0.5)));
+    const hits: string[] = [];
+    for (const id of s.doc.order) {
+      const n = s.doc.nodes[id];
+      if (!n || n.kind !== 'ink' || n.locked) continue;
+      for (let k = 0; k <= steps; k++) {
+        const p = { x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps };
+        if (nodeHitTest(n, p, r)) {
+          hits.push(id);
+          break;
+        }
+      }
+    }
+    if (!hits.length) return;
+    s.update((d) => removeObjects(d, hits));
+    s.setSelection(s.selection.filter((id) => !hits.includes(id)));
+    const it = interaction.current;
+    if (it.type === 'erase') it.erased += hits.length;
+  };
+
   /* ----------------------------------------------------------- pointerup */
   const onPointerUp = (e: React.PointerEvent) => {
     // Flush anything the last frame has not applied yet, so the gesture ends
@@ -649,6 +748,29 @@ export function CanvasStage({ onReady }: Props) {
     const d = s.doc;
     const it = interaction.current;
     const world = toWorld(e.clientX, e.clientY);
+
+    if (it.type === 'ink') {
+      const pts = it.points;
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(last.x - world.x, last.y - world.y) > 0.01) pts.push(world);
+      const st = s.ink[it.tool];
+      const zoom = Math.max(s.view.zoom, 0.01);
+      const segs =
+        it.straight || e.shiftKey
+          ? straightStroke(pts[0], pts[pts.length - 1])
+          : fitStroke(pts, { tolerance: INK_TOLERANCE[st.smoothing] / zoom, smoothing: st.smoothing, minStep: 0.35 / zoom });
+      s.addInkStroke(segs, it.tool);
+      interaction.current = { type: 'none' };
+      rerender();
+      return;
+    }
+    if (it.type === 'erase') {
+      s.endInteraction();
+      if (it.erased) s.setStatus(`Erased ${it.erased} stroke${it.erased > 1 ? 's' : ''}. Ctrl+Z brings ${it.erased > 1 ? 'them' : 'it'} back.`);
+      interaction.current = { type: 'none' };
+      rerender();
+      return;
+    }
 
     if (it.type === 'marquee') {
       const box = normalizeRect(it.origin, it.current);
@@ -749,6 +871,7 @@ export function CanvasStage({ onReady }: Props) {
 
   /* ---------------------------------------------------------- double tap */
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (isInkTool(store.getState().tool)) return;
     const world = toWorld(e.clientX, e.clientY);
     const s = store.getState();
     const picked = pickAt(world);
@@ -810,7 +933,11 @@ export function CanvasStage({ onReady }: Props) {
   /* Cursor: meaningful, and only where it means something. */
   const hoveredNode = hover.nodeId ? doc.nodes[hover.nodeId] : null;
   const cursor =
-    it.type === 'pan'
+    tool === 'pen' || tool === 'highlighter'
+      ? 'crosshair'
+      : tool === 'eraser'
+        ? 'none'
+        : it.type === 'pan'
       ? 'grabbing'
       : it.type === 'move'
         ? 'grabbing'
@@ -878,6 +1005,7 @@ export function CanvasStage({ onReady }: Props) {
         onPointerCancel={onPointerUp}
         onPointerLeave={() => {
           if (interaction.current.type === 'none') publishHover(NO_HOVER);
+          if (interaction.current.type !== 'erase') setEraserAt(null);
         }}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
@@ -977,6 +1105,42 @@ export function CanvasStage({ onReady }: Props) {
             />
           )}
 
+          {it.type === 'ink' && it.points.length > 0 && (() => {
+            const st = store.getState().ink[it.tool];
+            const pts = it.straight ? [it.points[0], it.points[it.points.length - 1]] : it.points;
+            const d =
+              pts.length === 1
+                ? `M ${pts[0].x} ${pts[0].y} l 0.01 0`
+                : segsToSvgPath(pts.map((p, i) => (i === 0 ? { c: 'M' as const, p } : { c: 'L' as const, p })));
+            return (
+              <path
+                data-ui="1"
+                data-ink-live={it.tool}
+                d={d}
+                fill="none"
+                stroke={st.color}
+                strokeOpacity={st.opacity}
+                strokeWidth={st.width}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                pointerEvents="none"
+              />
+            );
+          })()}
+          {tool === 'eraser' && eraserAt && (
+            <circle
+              data-ui="1"
+              data-eraser="1"
+              cx={eraserAt.x}
+              cy={eraserAt.y}
+              r={ERASER_RADIUS / Math.max(view.zoom, 0.01)}
+              fill="rgba(220, 38, 38, 0.08)"
+              stroke="#dc2626"
+              strokeWidth={1.2 / Math.max(view.zoom, 0.01)}
+              pointerEvents="none"
+            />
+          )}
+
           <SelectionLayer
             bounds={bounds}
             zoom={view.zoom}
@@ -995,9 +1159,10 @@ export function CanvasStage({ onReady }: Props) {
       </svg>
 
       {editingNode && <TextEditorOverlay node={editingNode} view={view} />}
+      <InkBar />
       {/* The welcome card steps aside once a symbol is armed (so the middle of the
           board can be clicked) and inside a LaTeX project's drawing frame. */}
-      {doc.order.length === 0 && !editingNode && !pendingShape && !inProjectFrame && <EmptyState />}
+      {doc.order.length === 0 && !editingNode && !pendingShape && !inProjectFrame && !isInkTool(tool) && <EmptyState />}
     </div>
   );
 }

@@ -30,7 +30,8 @@ export function StatusBar() {
   const project = useProject((p) => p.project);
   const pjVersion = useProject((p) => p.version);
   const pjSaved = useProject((p) => p.savedVersion);
-  const pjDirty = !!project && pjVersion !== pjSaved && useProject.getState().dirtyCount() > 0;
+  const unsavedConversion = useProject((p) => p.unsavedConversion);
+  const pjDirty = !!project && ((pjVersion !== pjSaved && useProject.getState().dirtyCount() > 0) || unsavedConversion);
   const isDirty = project ? pjDirty : dirty;
 
   return (
@@ -49,7 +50,7 @@ export function StatusBar() {
           }
         >
           <span className="dot" data-dirty={isDirty ? '1' : '0'} />
-          {project ? (isDirty ? 'Changes not downloaded' : 'No new changes') : dirty ? 'Unsaved changes' : 'All changes saved'}
+          {project ? (unsavedConversion ? 'Converted, not downloaded yet' : isDirty ? 'Changes not downloaded' : 'No new changes') : dirty ? 'Unsaved changes' : 'All changes saved'}
         </span>
         <span className="sep" />
         <span className="doc-name">{project ? `${project.name} · ${project.mainPath}` : doc.name}</span>

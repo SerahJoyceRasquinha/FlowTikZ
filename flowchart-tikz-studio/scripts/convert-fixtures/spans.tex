@@ -1,0 +1,22 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\begin{document}
+\section{Results}
+Spanning cells side by side used to stop the conversion.
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+Model & \multicolumn{2}{c|}{Accuracy on the validation set} & \multicolumn{3}{c|}{Latency measured on three devices} \\
+\hline
+A & 91.2 & 90.8 & 12 & 15 & 31 \\
+\hline
+B & 93.4 & 92.9 & 18 & 22 & 40 \\
+\hline
+\multicolumn{3}{|l|}{Average over both models} & \multicolumn{3}{c|}{Lower is better for latency} \\
+\hline
+\end{tabular}
+\caption{Accuracy and latency.}
+\end{table}
+After the table the text continues.
+\end{document}

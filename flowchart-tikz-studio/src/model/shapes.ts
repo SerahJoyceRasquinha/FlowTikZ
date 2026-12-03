@@ -721,6 +721,25 @@ export const FREEFORM_DEF: ShapeDef = {
 };
 
 /**
+ * A freehand stroke drawn with the pen or the highlighter. The curve lives on
+ * the node (`Node.path`, normalised to the box, as for an imported outline);
+ * it is always open, stroked with round caps and joins, and never filled.
+ * Like the imported outline it is not offered in the palette: strokes are
+ * made with the Draw tools.
+ */
+export const INK_DEF: ShapeDef = {
+  id: 'ink',
+  label: 'Freehand stroke',
+  category: 'Annotation',
+  defaultSize: { w: 120, h: 40 },
+  outline: (w, h, n) =>
+    n?.path && n.path.length > 1 ? denormalizePath(n.path, w, h) : [M(0, h / 2), L(w, h / 2)],
+  textBox: (w, h) => ({ x: 0, y: 0, w, h }),
+  ports: boxPorts,
+  note: 'Drawn by hand and stored as smooth vector curves. The LaTeX draws exactly the same curves with TikZ, so it stays sharp at any zoom.',
+};
+
+/**
  * A data chart built from an imported table. Like the imported outline it is
  * not offered in the palette: charts are created from the Chart builder. The
  * box is what moves, resizes and snaps; what is drawn inside comes from the
@@ -759,6 +778,7 @@ export const SHAPE_DEFS: Record<string, ShapeDef> = Object.fromEntries(
   [
     ...defs,
     FREEFORM_DEF,
+    INK_DEF,
     CHART_DEF,
     MATH_DEF,
     CHEM_DEF,

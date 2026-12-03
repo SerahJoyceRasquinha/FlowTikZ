@@ -1,5 +1,197 @@
 # Changelog
 
+## November 2026 (1.4.4): every kind of Word document
+
+Checked on Word documents of different kinds made by different programs (Word-style
+documents from python-docx, pandoc, LibreOffice; a CV, a report, a two-column
+newsletter, a letter, an HTML page, two PDF-to-Word conversions of different
+makers): all keep every word and compile; the comparison set is now part of the tests
+(`src/tests/fixtures/convert/word`, built by `scripts/convert-fixtures/word-set.py`).
+
+### Added
+- **Pages built from text boxes** (LibreOffice's and other PDF-to-Word converters,
+  posters, forms): each box, line and picture is put back where it was on the page, its
+  text still text in its own fonts. Before, all of that text was lost. Word 2010+
+  shapes are read once (their old-format copies are not written again).
+- **Tab stops**: a right or centre tab stop pushes what follows to the margin (dates on a
+  CV line); a left tab stop goes to its position (`tabto`).
+- The body font is the one most of the text is set in, when the Normal style's font is
+  not used (Latin Modern, Computer Modern recognised in more spellings).
+- The preview draws `picture` environments.
+
+### Fixed
+- A paragraph starting with blank lines (Shift+Enter) stopped compilation ("There's no
+  line here to end"); so did control characters in the text.
+- Right-aligned and centred paragraphs (an address block) are paragraphs, not
+  `flushright`/`center` blocks with extra space around them; Word's own space before and
+  after a paragraph is kept where it differs from the rest.
+- A paragraph's bottom border (a rule under a CV heading) is drawn under it, not after
+  its text on the same line.
+- A justified paragraph no longer makes the following ones justified.
+
+## November 2026 (1.4.3): Word documents that look like the original
+
+The Word converter has always read the document's own XML (`word/document.xml`,
+`styles.xml`, numbering, headers and footers, relationships, media); this release
+reads much more of what is in it, above all for documents made by PDF-to-Word
+converters, where every line, page and spacing is set by hand.
+
+### Fixed
+- **Pages kept as in Word.** A new page wherever Word started one, and a page that
+  ends inside a paragraph ends after the same line here. A 30-page paper converts to
+  the same 30 pages, each holding the same text. Pages that run a line or two long
+  (different line breaks) stay one page.
+- **Line breaks at the end of every line** are joined into normal paragraphs; the
+  hyphens that line ends added go ("appear-ance"), real ones stay ("identity-level").
+- **Equations set as pictures** float back to where they were across the line, on the
+  line, with their number; no extra space around them.
+- **Spacing**: each paragraph keeps its own space above (no blanket gap between all
+  paragraphs); the first paragraph after a heading keeps its indent; small print and
+  address blocks keep their exact, tight line height; the tall empty line at the top
+  of a title page is kept as space.
+- **Tables**: Word's cell margins (often none) instead of LaTeX's wide default, so
+  columns no longer wrap; rows of fixed height keep it (`\minrow`); a cell's inner
+  indent and nested indents (algorithm lines) are kept, at the cell's exact line
+  height; justified cells stay justified; table indents are kept.
+- **Captions** written over several lines, and table captions placed above the table,
+  are no longer lost.
+- A list item cut by a page break stays in its list; a space after a formula at a line
+  end is no longer dropped ("$D_p$ the").
+- Fonts named by face ("LM Roman Caps 10", "LM Roman Slanted 9") give small capitals and
+  slanted text; text set in a maths font or in Unicode maths letters becomes `$...$`;
+  raised and lowered runs become scripts.
+- The preview draws `adjustwidth`, fixed-height cells and page-end marks instead of
+  printing their arguments, and no longer expands macros that program TeX.
+
+## November 2026 (1.4.2): exact formulas in maths-heavy PDFs
+
+### Added
+- **Every formula is checked against the PDF.** Each rebuilt formula (display
+  and in-line) is typeset, drawn and compared with the same formula cut from
+  a rendering of the page, piece of ink by piece of ink: a lost script, a
+  moved limit, swapped fraction parts or a different symbol fails. A formula
+  that matches stays editable LaTeX; one that does not is placed as a tight
+  600 dpi picture of the original on its baseline (`figures/equations/`),
+  with its equation number and the rebuilt LaTeX beside it as a comment. The
+  report says how many were checked and how many matched.
+- Formulas rebuilt that were garbled before: `cases` (one-sided braces over
+  several rows), rows without delimiters (`aligned`, e.g. an optimisation
+  problem with its constraints), `\neq`, `\notin` and other slashed
+  relations, `\iff` and the long arrows, `\overline`, accents over letters
+  (`\hat c`), norms `\|x\|`, calligraphic capitals (`\mathcal{C}`),
+  primes in subscripts (`g_{t'}`), `\tfrac` in displays, text-size sums in
+  displays, `\top`, `\lesssim`, author spacing (`\,`, `\;`, `\quad`).
+- Pictures set side by side with "(a) ..., (b) ..." labels are kept as one
+  figure, as laid out in the original.
+
+### Fixed
+- **Numbered section headings ("1. Introduction") were read as list items**,
+  so sections were missing and the preview numbered subsections "0.23".
+  The preview also honours `\setcounter` now.
+- Numerators that sit close under the line above a display ("1" over `f_s`)
+  were taken into that line; a short fraction bar (½) was taken for an
+  underline; decimals in text ("0.8") were cut into `0$.$8`.
+- The rule under a running header was left in the text on every page.
+- Lists broken by a page break continue on the next page instead of turning
+  into paragraphs with bullet characters.
+- The first paragraph after a heading keeps its indent when the original
+  has one (`indentfirst`).
+- The preview shows formula pictures, and the numbers of equations written
+  with `\tag`.
+
+## November 2026 (1.4.1): conversion that never fails
+
+### Fixed
+- **PDF conversion stopped with "Cannot read properties of undefined
+  (reading 'runs')"** on tables with several spanning cells in one row (the
+  merge loop read past the end of the row). Rewritten; regression fixture
+  `spans.pdf`.
+- **Converted PDFs came back a different size**: the page was written in TeX
+  points instead of PDF (big) points, e.g. 593 x 838 instead of A4. Now
+  `paperwidth=595.28bp`.
+- **Converted CVs and other list-heavy documents ran long**: the line distance
+  was measured across list items instead of within paragraphs, which removed
+  the space between items. A 2-page CV now converts to 2 pages, lines within
+  3.5 pt of the original on average.
+- Space after a list was added before section headings too (now only before
+  the next entry); headings restyled with `\titleformat` keep the original's
+  size, colour and rule; dates and places pushed to the right margin stay
+  there; links have no boxes.
+- Borderless tables with columns far apart were taken for two-column page
+  layout; long tables whose rules are far apart were not found.
+- A web page's white background turned the whole page into one picture.
+- Charts lost their tick labels to the text; figures could be taller than
+  the page; a scanned page was placed twice; pages with no text gave no
+  room for pictures.
+- Accents set as separate glyphs (\hat, \vec) and Greek capitals that look
+  like Latin letters printed as boxed codes.
+
+### Added
+- **Safety nets, so a readable file always becomes a project**: a page that
+  cannot be read or laid out goes in as a high-resolution image (the rest
+  stays text); a block that cannot be rebuilt is kept as plain text; if the
+  whole layout fails, every page is an image; a Word document whose
+  formatting cannot be read keeps its words. The report says what happened.
+- **Every formula is checked before it is written** (double scripts, unbalanced
+  braces, unpaired `\left`/`\right`, empty scripts, stray `&`), so pdflatex
+  never stops on a rebuilt formula.
+- Plain messages for files that cannot be opened at all (password-protected,
+  damaged, not really a PDF/Word file); a programming error is never shown raw.
+- A page that the source ended early (a slide, a cover) starts a new page;
+  a note when a PDF mixes page sizes.
+- Preview: headings styled as the preamble says (titlesec), paragraph spacing
+  and indentation as set; the symbol palette and property panel appear only
+  while a drawing is open, so the document gets the width; the status bar
+  says "Converted, not downloaded yet" until the zip is downloaded.
+- Toolbar stays on one row in project mode at every width.
+- Tests: `convert.robust` (spans, the CV, an unreadable page, formula checks,
+  messages) and `convert.fallback` (forced total failure for PDF and Word),
+  all compiled with `pdflatex -halt-on-error`. `src/tests/batch.dev.ts`
+  converts a folder of files for stress runs.
+
+
+## November 2026 (1.4.0): PDF and Word to LaTeX, freehand drawing
+
+### Added
+- **PDF → LaTeX project** and **Word → LaTeX project** in the File menu (or
+  drop a `.pdf` / `.docx` on the app). Converted in the browser, nothing is
+  uploaded. Options dialog (figure resolution 150 / 300 / 600 dpi for PDFs;
+  editable vector figures or images for Word charts), live progress with
+  Cancel, and a report of what was recognised and what is worth checking.
+  - Text, headings, bold/italic/underline/strike, colours, sizes, lists, links,
+    tables, page size and margins.
+  - Formulas rebuilt as LaTeX: fractions (also inline, inside a sentence),
+    square roots over whole expressions, sums and integrals with limits,
+    scripts, sized delimiters, **matrices and column vectors** (`bmatrix`,
+    `pmatrix`, `vmatrix`…). Word equations (OMML) are translated structure for
+    structure.
+  - Figures (diagrams, charts with their tick labels and axis titles, shapes,
+    photos) saved as high-resolution PNG files in `figures/` and placed where
+    they were, with their captions.
+  - The result opens as a LaTeX project: preview, draw inside it, download.
+- **Edit the source of a project** on the LaTeX tab (**Edit**, then **Apply**
+  or `Ctrl+Enter`). Each apply is one undo step; the preview follows.
+- **Freehand drawing**: pen (`P`), highlighter (`M`) and eraser (`E`), with a
+  settings bar for colour, width, opacity and smoothing; `Shift` draws a
+  straight line. Strokes are fitted with cubic Bézier curves and written to
+  TikZ as exactly those curves (round caps and joins, no fill). They can be
+  selected, moved, resized, rotated, recoloured and locked, and work inside a
+  LaTeX document's drawing frame too. Settings are remembered.
+- Guided tour: new **Draw by hand** and **PDF / Word → LaTeX** steps, File menu
+  hops for the new entries. Help: two new sections and the new tool keys.
+
+### Fixed
+- Converted documents with characters pdfLaTeX cannot print (for example the
+  Computer Modern Δ, U+2206) no longer fail to compile: they are declared in
+  the preamble.
+- Extension-font delimiters (`\Bigg[` and friends) were dropped from PDF
+  formulas; radicals took only the first symbol under them.
+- The project preview now shows `\fontsize`, `\color`, `\rule`, coloured
+  text in `[HTML]` notation and struck-through text, and no longer hides a
+  paragraph that starts with `\noindent{...}`.
+- The toolbar stays on one row from 1280 px to 2560 px with the new tools.
+
+
 ## November 2026 (1.3.0): LaTeX projects
 
 ### Added
